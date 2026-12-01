@@ -23,6 +23,8 @@ class ArtifactKind(StrEnum):
     FLASHCARDS = "flashcards"
     QUIZ = "quiz"
     MIND_MAP = "mindmap"
+    REPORT = "report"
+    DATA_TABLE = "data_table"
 
 
 class ArtifactStatus(StrEnum):

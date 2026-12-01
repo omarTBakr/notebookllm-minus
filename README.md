@@ -48,7 +48,7 @@ and its first words — while each answer is kept streaming in at normal speed. 
    `team.csv · row N`; an Arabic question gets an Arabic answer citing the Arabic article.
 5. **Agentic research** — a two-part question is planned, researched part by part and combined.
 6. **Memory and models** — `/memory` stores a preference used in later answers; each notebook picks its own models.
-7. **Studio** — a mind map, flashcards and a quiz, each item traceable to its source.
+7. **Studio** — a mind map, flashcards, a quiz, a briefing report and a data table, each item traceable to its source.
 8. **Theme and Arabic interface** — the dark theme, and Arabic with a right-to-left layout.
 
 A reader's path through it — what [the architecture page](docs/architecture.md) breaks into requests,
@@ -114,7 +114,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Reranking | A multilingual cross-encoder keeps the best passages; without it (or if it fails), passages keep their vector order and pictures follow | [09](docs/features/09_reranking.md) |
 | Guardrails | A guard model checks the question and the streamed answer, micro-batched on Celery | [10](docs/features/10_guardrails.md) |
 | Memory | `/memory …` stores a fact about the user, folded into every later answer | [11](docs/features/11_memory.md) |
-| Studio | Mind map, flashcards and quiz from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
+| Studio | Mind map, flashcards, quiz, briefing report and data table from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
 | Observability | Langfuse traces, Prometheus, Grafana, Flower, structured logs; all opened inside the app from one Visualization button | [13](docs/features/13_observability.md) |
 | Pictures as sources | Figures and uploaded pictures are captioned, embedded and cited; figures travel with their text | [14](docs/features/14_multimodal_retrieval.md) |
 | Deployment | Docker Compose; `main` deploys when the suite is green | [15](docs/features/15_deployment.md) |
@@ -122,8 +122,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Evaluation and load | Ragas scores the running system's answers; Locust loads it with concurrent users | [17](docs/features/17_evaluation_and_load_testing.md) |
 | Web-search grounding | A notebook can add web pages (self-hosted SearXNG or Tavily) to its passages, cited as links | [18](docs/features/18_web_search_grounding.md) |
 
-**Not yet:** web-search grounding, private Google Sheets, and the audio, slides, video and report
-tiles in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
+**Not yet:** private Google Sheets, and the audio, slides, video and infographic tiles in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
 
 ## Configuration
 

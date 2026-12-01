@@ -59,7 +59,7 @@ package "models (Pydantic)" {
   class IngestBatch
   class IngestRun
   class Artifact
-  class "QuizSet / FlashcardSet /\nMindMapOutline / SummarySet" as ArtifactContent
+  class "QuizSet / FlashcardSet /\nMindMapOutline / SummarySet /\nReportPointSet / ReportOutline /\nTableFactSet / TableColumns" as ArtifactContent
 }
 User "1" -- "*" Session
 Session "1" -- "*" Chat

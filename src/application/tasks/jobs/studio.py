@@ -25,9 +25,11 @@ import uuid
 from application.prompts.template_parser import TemplateParser
 from application.services import (
     SUMMARY_BATCH,
+    DataTableService,
     FlashcardService,
     MindMapService,
     QuizService,
+    ReportService,
     summarise_chunks,
 )
 from celery_app import SETTINGS, celery_app
@@ -62,6 +64,8 @@ _CONTROLLERS = {
     ArtifactKind.FLASHCARDS: FlashcardService,
     ArtifactKind.QUIZ: QuizService,
     ArtifactKind.MIND_MAP: MindMapService,
+    ArtifactKind.REPORT: ReportService,
+    ArtifactKind.DATA_TABLE: DataTableService,
 }
 
 

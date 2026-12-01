@@ -24,6 +24,17 @@ rectangle "Studio" {
     * Works on a local thinking model: a STUDIO_NUM_CTX window, STUDIO_MAX_TOKENS per call,
       and the task's own STUDIO_TASK_SOFT_TIME_LIMIT (a run that hits it keeps its items).
   ]
+  card US5_3 [
+    **US-5.3  A briefing report and a data table**
+    As a //reader//, I want a report and a comparison table written from a notebook,
+    so that I can brief someone or compare figures without rereading everything.
+    ----
+    * The report has a title, a summary and sections; every finding opens its page.
+    * The table has one row per subject and up to 8 columns; every value opens its page.
+    * Both fill while I read and are arranged once every batch is in.
+    * The report copies or downloads as Markdown, the table as CSV (formulas defused).
+  ]
 }
 US5_1 -[hidden]down- US5_2
+US5_2 -[hidden]down- US5_3
 @enduml

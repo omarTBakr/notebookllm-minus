@@ -12,6 +12,9 @@ rectangle "Studio" {
   usecase "Generate a quiz" as UC_quiz
   usecase "Generate flashcards" as UC_cards
   usecase "Generate a mind map" as UC_map
+  usecase "Generate a briefing report" as UC_report
+  usecase "Generate a data table" as UC_table
+  usecase "Export (Markdown / CSV)" as UC_export
   usecase "Return the generation\nalready in progress" as UC_idem
   usecase "Open the result" as UC_open
 }
@@ -24,6 +27,10 @@ rectangle "Memory" {
 reader --> UC_quiz
 reader --> UC_cards
 reader --> UC_map
+reader --> UC_report
+reader --> UC_table
+UC_export .> UC_report : <<extend>>
+UC_export .> UC_table : <<extend>>
 reader --> UC_open
 reader --> UC_store
 reader --> UC_list
@@ -34,6 +41,8 @@ UC_idem .> UC_map : <<extend>>
 UC_quiz --> studio
 UC_cards --> studio
 UC_map --> studio
+UC_report --> studio
+UC_table --> studio
 studio --> llm
 
 UC_store --> memw

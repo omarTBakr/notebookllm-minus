@@ -56,6 +56,8 @@ import { bindStudio, repaint as repaintStudio } from "./studio.js";
 import { bindFlashcards, repaintFlashcards } from "./flashcards.js";
 import { bindMindMap, repaintMindMap } from "./mindmap.js";
 import { bindQuiz, repaintQuiz } from "./quiz.js";
+import { bindReport, repaintReport } from "./report.js";
+import { bindDataTable, repaintDataTable } from "./datatable.js";
 import { bindTheme } from "./theme.js";
 import {
   bindVisualization,
@@ -107,6 +109,8 @@ async function openNotebook(chatId) {
   repaintFlashcards();
   repaintQuiz();
   repaintMindMap();
+  repaintReport();
+  repaintDataTable();
 
   $("question").disabled = false;
   $("btn-send").disabled = false;
@@ -266,6 +270,8 @@ async function main() {
   bindFlashcards();
   bindQuiz();
   bindMindMap();
+  bindReport();
+  bindDataTable();
   bindAutoCopy();
   bindTranscript();
   // Not awaited: it asks the server which tools exist, and nothing on the

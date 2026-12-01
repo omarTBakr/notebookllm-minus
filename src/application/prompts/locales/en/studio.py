@@ -283,3 +283,133 @@ mindmap_topic_prompt = "{num}. {topic}"
 
 # The branch for topics the outline left out. Plain text, not a prompt.
 mindmap_other_branch = "Other"
+
+
+# --- reports: findings, then an outline ------------------------------------------
+
+# Version 1. Findings are written batch by batch, so the report fills while it is
+# read; the outline below arranges them once every batch is in.
+report_prompt = "\n".join(
+    [
+        "Below are numbered summaries of passages from one document.",
+        "",
+        "Write the key findings these passages establish, for a briefing report",
+        "on the document. A finding is a claim, result, decision, figure or",
+        "argument the passage actually makes.",
+        "",
+        "For each finding give:",
+        "- heading: a short heading of three to eight words.",
+        "- text: two or three sentences stating the finding itself, with the",
+        "  specifics (names, numbers, dates) the summary gives.",
+        "- chunk_order: the number of the summary it came from. This is how a",
+        "  finding is traced back to its page; a wrong number is worse than none.",
+        "",
+        "Rules:",
+        "- Skip summaries that say the passage is a heading, a contents page or",
+        "  otherwise has no content.",
+        "- One finding per idea; do not restate the same finding twice.",
+        "- Do not invent anything that is not in the summaries. If they support",
+        "  fewer findings than asked for, return fewer.",
+        _SOURCE_IS_DATA,
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "Write at most {count} findings.",
+        "",
+        "{summaries}",
+    ]
+)
+
+# Every finding the batches produced, shown at once so the sections, the title
+# and the summary can be written for the whole document.
+report_outline_prompt = "\n".join(
+    [
+        "Below is a numbered list of findings taken from one document.",
+        "",
+        "Turn them into the outline of a briefing report on that document:",
+        "- title: a title for the report, naming its subject.",
+        "- summary: three to five sentences on what the document establishes,",
+        "  drawn only from these findings.",
+        "- sections: between 2 and 7 sections, each with a short heading and the",
+        "  numbers of the findings that belong under it.",
+        "",
+        "Rules:",
+        "- Put every finding in exactly one section, by its number.",
+        "- Section headings must all be different.",
+        "- Order the sections the way a reader would want to meet them: context",
+        "  first, then the substance, then consequences or open questions.",
+        "- Do not add anything the findings do not say.",
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "{points}",
+    ]
+)
+
+# One line inside the outline prompt above.
+report_point_prompt = "{num}. {heading}: {text}"
+
+# The section for findings the outline left out. Plain text, not a prompt.
+report_other_section = "Other findings"
+
+
+# --- data tables: facts, then columns --------------------------------------------
+
+# Version 1. One fact per item, so a long-format table fills while it is read;
+# the columns are chosen once every batch is in, and the pivot is done in code.
+datatable_prompt = "\n".join(
+    [
+        "Below are numbered summaries of passages from one document.",
+        "",
+        "Extract the facts these passages state that belong in a comparison",
+        "table: values of attributes of things the document is about. A fact",
+        "names a subject (a person, place, product, organisation, period or",
+        "item), an attribute (what is measured or stated about it) and the value.",
+        "",
+        "For each fact give:",
+        "- subject: the thing the fact is about, named the same way every time.",
+        "- attribute: a short name for what is stated, two to four words.",
+        "- value: the value as the source gives it, with its unit. Keep it short.",
+        "- chunk_order: the number of the summary it came from. This is how a",
+        "  value is traced back to its page; a wrong number is worse than none.",
+        "",
+        "Rules:",
+        "- Prefer facts that several subjects share (the same attribute for",
+        "  different subjects), because those make a table worth reading.",
+        "- Skip summaries with no concrete values.",
+        "- Do not invent or compute anything that is not in the summaries. If",
+        "  they hold fewer facts than asked for, return fewer.",
+        _SOURCE_IS_DATA,
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "Write at most {count} facts.",
+        "",
+        "{summaries}",
+    ]
+)
+
+# Every attribute name the batches produced, shown at once so the same attribute
+# under several names becomes one column.
+datatable_columns_prompt = "\n".join(
+    [
+        "Below is a numbered list of attribute names collected for a table.",
+        "",
+        "Choose the table's columns: group the names that mean the same thing,",
+        "and give each group a short column heading.",
+        "",
+        "Rules:",
+        "- Between 2 and 8 columns. A heading is one to four words.",
+        "- A name belongs to at most one column, by its number.",
+        "- Leave out names that do not fit any column worth having.",
+        "- Column headings must all be different.",
+        "- Order the columns the way a reader would scan them.",
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "{attributes}",
+    ]
+)
+
+# One line inside the columns prompt above.
+datatable_attribute_prompt = "{num}. {attribute}"

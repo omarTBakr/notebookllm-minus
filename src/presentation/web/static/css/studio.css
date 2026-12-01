@@ -777,3 +777,77 @@
     transition: none;
   }
 }
+
+/* --- reports ------------------------------------------------------------------
+   A document to read top to bottom, framed like the other study faces. */
+.report {
+  padding: 16px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: var(--study-face);
+  box-shadow: 0 10px 22px -14px rgb(0 0 0 / 0.26);
+  font-family: var(--font-study);
+  line-height: 1.55;
+  overflow-y: auto;
+  min-block-size: 160px;
+}
+
+.report__title { margin: 0 0 8px; font-size: 1.05rem; font-weight: 700; }
+.report__summary { margin: 0 0 14px; color: var(--text-muted); }
+.report__section {
+  margin: 16px 0 6px;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+.report__point { margin: 0 0 10px; font-size: 0.9rem; }
+
+.report__cite,
+.datatable__cite {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
+}
+.report__cite { font-size: 0.78rem; text-decoration: underline; text-underline-offset: 2px; }
+.report__cite:hover,
+.datatable__cite:hover { text-decoration: underline; }
+.report__cite:focus-visible,
+.datatable__cite:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* --- data tables --------------------------------------------------------------
+   Scrolls both ways inside the panel; the header and the subject column stay. */
+.datatable {
+  overflow: auto;
+  max-block-size: 60vh;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.datatable__table { border-collapse: separate; border-spacing: 0; font-size: 0.82rem; inline-size: max-content; min-inline-size: 100%; }
+.datatable__table th,
+.datatable__table td {
+  padding: 6px 10px;
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+  max-inline-size: 220px;
+}
+.datatable__table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--surface-2);
+  font-weight: 650;
+  z-index: 1;
+}
+.datatable__table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--surface);
+  font-weight: 600;
+}

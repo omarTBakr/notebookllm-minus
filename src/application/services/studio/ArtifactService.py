@@ -52,6 +52,10 @@ class ArtifactService:
     #: Which tile this is, for logs and for the registry.
     kind: ArtifactKind = None
 
+    #: Items asked for per batch. A data table wants more, smaller items
+    #: (one fact each) than a deck wants cards.
+    items_per_batch: int = ITEMS_PER_BATCH
+
     async def generate(self, client, parser, batch) -> list[dict]:
         """Turn a batch of summarised chunks into items that cite real pages.
 
@@ -78,7 +82,7 @@ class ArtifactService:
         prompt = parser.get(
             "studio",
             self.prompt_key,
-            {"summaries": summaries, "count": ITEMS_PER_BATCH},
+            {"summaries": summaries, "count": self.items_per_batch},
         )
 
         # A set of independent items: the good ones are kept if the answer as
@@ -88,7 +92,7 @@ class ArtifactService:
             prompt,
             self.schema,
             salvage=True,
-            max_items=ITEMS_PER_BATCH,
+            max_items=self.items_per_batch,
             max_tokens=get_settings().STUDIO_MAX_TOKENS,
             attempt_timeout=BATCH_ATTEMPT_TIMEOUT,
         )
@@ -100,15 +104,15 @@ class ArtifactService:
         # of material -- and once salvage kept the valid ones instead of
         # failing the answer, one quiz grew to 123 questions. The first ones
         # are kept: a runaway degrades as it goes.
-        if len(produced) > ITEMS_PER_BATCH:
+        if len(produced) > self.items_per_batch:
             logger.warning(
                 "Model returned %d %s items for a batch that asked for at most %d; keeping the first %d",
                 len(produced),
                 self.kind.value,
-                ITEMS_PER_BATCH,
-                ITEMS_PER_BATCH,
+                self.items_per_batch,
+                self.items_per_batch,
             )
-            produced = produced[:ITEMS_PER_BATCH]
+            produced = produced[: self.items_per_batch]
 
         items = [self.as_item(item) for item in produced]
 

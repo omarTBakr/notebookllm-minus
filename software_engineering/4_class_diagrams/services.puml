@@ -105,6 +105,13 @@ class "SummaryService" as Summary <<module>> {
 class QuizService
 class FlashcardService
 class MindMapService
+class ReportService {
+  +finalize(): arrange_report(items, ReportOutline)
+}
+class DataTableService {
+  +items_per_batch = 8
+  +finalize(): pivot(items, names, TableColumns)
+}
 class "generate_structured" as SG <<module>>
 
 class Settings <<excerpt>> {
@@ -137,6 +144,8 @@ ModelService <|-- OpenRouterModelService
 ArtifactService <|-- QuizService
 ArtifactService <|-- FlashcardService
 ArtifactService <|-- MindMapService
+ArtifactService <|-- ReportService
+ArtifactService <|-- DataTableService
 
 ChatService --> QueryPlanner
 QueryPlanner --> QueryPlan
