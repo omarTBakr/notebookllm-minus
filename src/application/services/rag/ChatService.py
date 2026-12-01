@@ -728,7 +728,11 @@ class ChatService(BaseService):
             return
 
         async for event in guard_stream(
-            events, self.output_guardrail, question, self.settings.GUARDRAIL_OUTPUT_CHUNK_CHARS
+            events,
+            self.output_guardrail,
+            question,
+            self.settings.GUARDRAIL_OUTPUT_CHUNK_CHARS,
+            self.settings.GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS,
         ):
             yield event
 

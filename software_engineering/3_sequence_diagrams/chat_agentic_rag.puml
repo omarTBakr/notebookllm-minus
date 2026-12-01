@@ -73,10 +73,11 @@ else safe
     turn it on), so the window and every token cap leave room for it.
   end note
   chat -> gout : guard_stream(gen.stream_text(...))
-  loop passages of >= GUARDRAIL_OUTPUT_CHUNK_CHARS
+  loop first passage >= GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS,\nthe rest >= GUARDRAIL_OUTPUT_CHUNK_CHARS
     gen --> gout : deltas
     gout -> gout : check_passage(question, context, passage) [in flight]
-    gout --> route : delta (when its verdict passes, in order)
+    gout -> gout : wait for the next delta OR the oldest verdict
+    gout --> route : delta (as soon as its verdict passes, in order)
   end
   alt a passage is flagged
     gout -> gen : close the stream

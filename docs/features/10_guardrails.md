@@ -20,8 +20,18 @@ passage stops the stream, and the reader keeps what had already passed.
 
 - **Output, without losing streaming.** The answer is cut into passages of at least
   `GUARDRAIL_OUTPUT_CHUNK_CHARS`, each ending at a sentence boundary, and each is judged while
-  the model writes the next. A passage reaches the reader only once its own check has passed, and
-  always in order.
+  the model writes the next. The first passage is shorter (`GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS`),
+  so the reader sees text after one quick check rather than after a whole passage. A passage
+  reaches the reader only once its own check has passed, and always in order. The guard waits on
+  the model and on the oldest verdict at once, so a passage is released as soon as its verdict is
+  back, not when the model next writes something.
+- **Why answers once arrived in one piece.** Before 2026-12, the first passage was a full 400
+  characters and a verdict was only looked at when the model sent its next token. Most chat
+  answers are shorter than 400 characters, so the whole answer became one passage judged after
+  the model had finished: time to first token equalled the total. The judge also shares the answer
+  model when `GUARDRAIL_OUTPUT_MODEL` is unset, and on one Ollama GPU it may queue behind the
+  answer it is judging. A small separate guard model, or `OLLAMA_NUM_PARALLEL` above 1, brings
+  verdicts back sooner.
 - **Micro-batching** (`src/application/tasks/jobs/guardrails.py`). Each stage is a
   celery-batches task on its own queue with its own worker and model. A batch goes when
   `GUARDRAIL_BATCH_SIZE` checks are waiting or `GUARDRAIL_BATCH_MAX_WAIT_S` has passed, whichever
@@ -46,6 +56,7 @@ off, because a check is short and safe to lose.
 | `GUARDRAIL_TIMEOUT_S` | how long the API waits for a verdict |
 | `GUARDRAIL_FAIL_MODE` | `open` or `closed` |
 | `GUARDRAIL_OUTPUT_CHUNK_CHARS` | passage size; smaller is safer and costs more checks |
+| `GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS` | the first passage's size (default 120, capped at the above), so text shows early |
 | `CELERY_QUEUE_GUARDRAIL_INPUT` / `_OUTPUT` | the two queues |
 
 ## Tests

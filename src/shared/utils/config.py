@@ -476,6 +476,9 @@ class Settings(BaseSettings):
     # The answer is judged in chunks of at least this many characters, cut at
     # a sentence end. Smaller is safer and costs more checks.
     GUARDRAIL_OUTPUT_CHUNK_CHARS: int = 400
+    # The first chunk may be shorter, so the reader sees text after one quick
+    # check instead of after a whole chunk. Capped at GUARDRAIL_OUTPUT_CHUNK_CHARS.
+    GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS: int = 120
 
     # --- reranking -----------------------------------------------------------
     # A cross-encoder re-scores the vector hits before the best top_k reach the

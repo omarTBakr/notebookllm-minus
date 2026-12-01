@@ -115,6 +115,8 @@ GUARDRAIL_TIMEOUT_S=20
 # open: an undecidable check lets the text through; closed: it refuses.
 GUARDRAIL_FAIL_MODE="open"
 GUARDRAIL_OUTPUT_CHUNK_CHARS=400
+# The first passage is shorter, so the reader sees text after one quick check.
+GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS=120
 
 # --- Reranking (the `reranker` service: llama.cpp + bge-reranker-v2-m3 GGUF) --
 RERANKER_ENABLED=true
