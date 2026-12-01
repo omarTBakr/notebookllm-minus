@@ -15,7 +15,10 @@ is the whole public surface.
 
 from .app import FileStatus, Language, LogFormat, LogLevel
 from .content import (
+    CONVERTED_EXTENSIONS,
+    GENERIC_CONTENT_TYPES,
     LANGUAGE_SPLITTERS,
+    MIME_BY_EXTENSION,
     ArtifactKind,
     ArtifactStatus,
     AssetType,
@@ -84,6 +87,9 @@ __all__ = [
     "EMBEDDING_PROVIDER_API_KEY_FIELDS",
     "EMBEDDING_PROVIDER_SETTING_KWARGS",
     "FileExtension",
+    "CONVERTED_EXTENSIONS",
+    "GENERIC_CONTENT_TYPES",
+    "MIME_BY_EXTENSION",
     "PdfLoader",
     "FileStatus",
     "IndexType",

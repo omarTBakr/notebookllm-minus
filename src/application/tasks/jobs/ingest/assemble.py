@@ -26,7 +26,12 @@ from application.services import ProcessService
 from application.services.ingest import page_from_dict
 from celery_app import SETTINGS, celery_app
 from data.models import ChunkModel, DataChunk, IngestBatchModel, ProjectModel
-from shared.enums import CeleryTaskFunction, ProcessStatus, TaskStage
+from shared.enums import (
+    CONVERTED_EXTENSIONS,
+    CeleryTaskFunction,
+    ProcessStatus,
+    TaskStage,
+)
 from shared.utils import get_logger
 
 from ...runtime import job_resources, run_job
@@ -182,7 +187,9 @@ async def assemble_chunks(asset_id: str, db, recorder=None) -> dict:
 
     await stage(TaskStage.CHUNKING.value, run.total_batches, run.total_batches)
 
-    chunked = controller.split_file(documents, extension=Path(asset_name).suffix.lower())
+    extension = Path(asset_name).suffix.lower()
+    # A converted upload keeps its own name (report.docx) but holds markdown.
+    chunked = controller.split_file(documents, extension=".md" if extension in CONVERTED_EXTENSIONS else extension)
 
     object_id = ObjectId(run.project_object_id) if run.project_object_id else ObjectId()
 

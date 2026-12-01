@@ -1,7 +1,8 @@
 import uuid
+from pathlib import Path
 
 from data.models import Asset, AssetModel, Project, ProjectModel
-from shared.enums import AssetType, FileStatus
+from shared.enums import GENERIC_CONTENT_TYPES, MIME_BY_EXTENSION, AssetType, FileStatus
 from shared.exceptions import InvalidFileError
 
 from ..core.BaseService import BaseService
@@ -28,12 +29,26 @@ class DataService(BaseService):
             return True  # size unknown — allow and let downstream handle it
         return file.size <= self.settings.MAX_FILE_SIZE
 
+    @staticmethod
+    def content_type_of(filename: str | None, content_type: str | None) -> str:
+        """The upload's type: what the browser said, or the extension's when it said nothing useful.
+
+        Browsers send an empty type or application/octet-stream for files the
+        operating system does not know (often .epub, sometimes .md on Linux).
+        A specific claim is kept as it is: the loaders and the image sniffing
+        catch a wrong one.
+        """
+        claimed = (content_type or "").split(";")[0].strip().lower()
+        if claimed not in GENERIC_CONTENT_TYPES:
+            return claimed
+        return MIME_BY_EXTENSION.get(Path(filename or "").suffix.lower(), claimed)
+
     def validate_file(self, file: Upload) -> None:
         """Raise InvalidFileError naming the reason; return None if the file is fine."""
-        if not self._validate_file_extension(str(file.content_type)):
+        content_type = self.content_type_of(file.filename, file.content_type)
+        if not self._validate_file_extension(content_type):
             raise InvalidFileError(
-                f"{FileStatus.INVALID_TYPE.value}: {file.content_type!r} is not one of "
-                f"{self.settings.ALLOWED_TYPES}"
+                f"{FileStatus.INVALID_TYPE.value}: {content_type!r} is not one of " f"{self.settings.ALLOWED_TYPES}"
             )
 
         if not self._validate_file_size(file):
@@ -45,7 +60,7 @@ class DataService(BaseService):
         self.logger.debug(
             "Accepted upload %r (type=%s, size=%s)",
             file.filename,
-            file.content_type,
+            content_type,
             file.size,
         )
 

@@ -21,8 +21,12 @@ participant "Correction model" as fix
 participant "Embedding model" as emb
 
 ui -> route : POST /chats/{id}/documents (file)
+route -> route : validate type (extension when the browser sent none) and size
 route -> svc : attach(file)
-svc -> db : sha256 duplicate? → 409
+svc -> db : sha256 of the original bytes: duplicate? → 409
+opt docx / pptx / epub / html
+  svc -> svc : document_convert.to_markdown (in a thread)\nstored bytes = markdown; asset_type kept
+end
 svc -> db : asset + 3 task_executions (QueuedChain ids)
 svc -> qp : process_data_task
 route --> ui : 202 {task_id}

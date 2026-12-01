@@ -68,12 +68,33 @@ def test_an_unknown_size_is_allowed_through(controller):
     controller.validate_file(file)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="KNOWN BUG: _validate_file_extension does an exact string match on "
-    "the Content-Type header, so a legal parameter such as "
-    "'; charset=utf-8' makes a permitted type look forbidden. Same root "
-    "cause as AssetType.from_content_type. Remove this marker with the fix.",
-)
 def test_a_charset_parameter_does_not_make_a_permitted_type_invalid(controller):
     controller.validate_file(upload(content_type="text/plain; charset=utf-8"))
+
+
+@pytest.mark.parametrize(
+    "name, content_type",
+    [
+        ("report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        ("deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+        ("book.epub", "application/epub+zip"),
+        ("page.html", "text/html"),
+    ],
+)
+def test_the_converted_formats_are_accepted(controller, name, content_type):
+    controller.validate_file(upload(name=name, content_type=content_type))
+
+
+@pytest.mark.parametrize("claimed", ["", "application/octet-stream"])
+def test_a_type_the_browser_did_not_know_comes_from_the_extension(controller, claimed):
+    controller.validate_file(upload(name="book.epub", content_type=claimed))
+    assert DataService.content_type_of("book.epub", claimed) == "application/epub+zip"
+
+
+def test_a_specific_claim_is_not_overridden_by_the_extension():
+    assert DataService.content_type_of("photo.epub", "image/png") == "image/png"
+
+
+def test_an_unknown_extension_with_no_type_is_still_refused(controller):
+    with pytest.raises(InvalidFileError):
+        controller.validate_file(upload(name="thing.xyz", content_type="application/octet-stream"))

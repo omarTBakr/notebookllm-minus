@@ -132,6 +132,9 @@
 .source__icon--yt { background: #c4302b; }
 .source__icon--web { background: #2f6fb3; }
 .source__icon--csv { background: #16845b; }
+.source__icon--doc { background: #2b579a; }
+.source__icon--ppt { background: #c43e1c; }
+.source__icon--epub { background: #7a5195; }
 .source__icon--sheet { background: #218b5b; }
 .source__icon--img { background: #7a4fc4; }
 

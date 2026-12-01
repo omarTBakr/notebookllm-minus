@@ -8,6 +8,8 @@ class AssetType(str, Enum):
     IMAGE = "image"
     PDF = "pdf"
     DOCX = "docx"
+    PPTX = "pptx"
+    EPUB = "epub"
     XLSX = "xlsx"
     CSV = "csv"
     HTML = "html"
@@ -33,6 +35,8 @@ class AssetType(str, Enum):
 AssetType._mime_map_ = {
     "application/pdf": AssetType.PDF,
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": AssetType.DOCX,
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": AssetType.PPTX,
+    "application/epub+zip": AssetType.EPUB,
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": AssetType.XLSX,
     "text/csv": AssetType.CSV,
     "text/plain": AssetType.TEXT,
@@ -49,3 +53,27 @@ AssetType._mime_map_ = {
     "audio/mpeg": AssetType.AUDIO,
     "audio/wav": AssetType.AUDIO,
 }
+
+
+#: The MIME type of each uploadable extension, for an upload whose browser sent
+#: no useful Content-Type (an empty one, or application/octet-stream: common
+#: for .epub and .md on Linux).
+MIME_BY_EXTENSION: dict[str, str] = {
+    ".pdf": "application/pdf",
+    ".txt": "text/plain",
+    ".md": "text/markdown",
+    ".csv": "text/csv",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".epub": "application/epub+zip",
+    ".html": "text/html",
+    ".htm": "text/html",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+#: Content types a browser sends when it does not know.
+GENERIC_CONTENT_TYPES = frozenset({"", "application/octet-stream", "binary/octet-stream"})

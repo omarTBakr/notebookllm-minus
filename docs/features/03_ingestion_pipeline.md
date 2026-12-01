@@ -86,7 +86,8 @@ for why that replaced a chord, and what the chord did instead.
 - **A PDF on `PDF_LOADER=pymupdf`** is split into page batches of `PDF_BATCH_PAGES`, parsed in
   parallel with word boxes, and reassembled in page order.
 - **Everything else** (txt, markdown, CSV, XLSX, a YouTube transcript, an uploaded picture, a PDF
-  on another loader) is one batch through `ProcessService.process_bytes`, with no word boxes.
+  on another loader, and Word, PowerPoint, epub and HTML, which arrive already converted to
+  markdown) is one batch through `ProcessService.process_bytes`, with no word boxes.
 - **Spreadsheets** are read row by row by `services/ingest/tabular.py`: one chunk per row, each
   value labelled with its column.
 

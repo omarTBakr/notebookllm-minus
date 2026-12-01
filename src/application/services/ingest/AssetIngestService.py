@@ -18,6 +18,7 @@ are here because they are decisions about a notebook's contents, they need no
 request, and each one is worth a test that does not go through a client.
 """
 
+import asyncio
 import hashlib
 import uuid
 
@@ -39,6 +40,7 @@ from shared.exceptions import (
 
 from ..core.BaseService import BaseService
 from ..core.IdempotencyService import IdempotencyService
+from .document_convert import CONVERTED_TO_MARKDOWN, to_markdown
 
 
 class QueuedIngestion:
@@ -118,8 +120,17 @@ class AssetIngestService(BaseService):
         same link, and adding the same link twice is still a duplicate.
         """
         content_type = self._checked_image_type(content_type, file_bytes)
+        asset_type = asset_type or AssetType.from_content_type(content_type)
 
+        # The original bytes are the identity, before any conversion.
         content_hash = content_hash or hashlib.sha256(file_bytes).hexdigest()
+
+        if asset_type in CONVERTED_TO_MARKDOWN:
+            # Word, PowerPoint, epub and html are stored as markdown, so every
+            # later stage reads them as it reads a .md file. In a thread: a
+            # large document takes seconds, and this runs on the event loop.
+            markdown = await asyncio.to_thread(to_markdown, file_bytes, asset_type, filename)
+            file_bytes = markdown.encode("utf-8")
 
         # Identity is the bytes, not the name: asset_id is a fresh uuid every
         # time, and a file can be renamed or saved under another name. Checked
@@ -157,7 +168,7 @@ class AssetIngestService(BaseService):
 
         asset = Asset(
             asset_id=str(uuid.uuid4()),
-            asset_type=asset_type or AssetType.from_content_type(content_type),
+            asset_type=asset_type,
             project_id=project_id,
             name=filename,
             description=description,

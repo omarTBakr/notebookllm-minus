@@ -72,6 +72,10 @@ class SourceService {
   +select / rename / delete / locate
 }
 class AssetIngestService
+class "document_convert" as DocConvert <<module>> {
+  +to_markdown(data, asset_type, filename): str
+  +html_to_markdown(source): str
+}
 class ProcessService
 class TextProcessingService
 class TextCorrectionService
@@ -136,6 +140,7 @@ ChatService --> NLPService
 ChatService --> ImageIndexService : pictures
 ChatService ..> Links : linked partners
 ProcessService ..> Linker : at assemble
+AssetIngestService ..> DocConvert : docx / pptx / epub / html
 ChatService --> MemoryService
 QueryPlanner --> SG
 MemoryService --> SG

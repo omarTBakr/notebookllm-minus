@@ -4,7 +4,7 @@
 
 ## What
 
-Read a Google Sheet that is not public, and accept formats beyond PDF, txt, markdown, CSV, XLSX and pictures (docx, pptx, epub, html files).
+Read a Google Sheet that is not public. (Word, PowerPoint, epub and HTML uploads shipped in 2026-12: see [02](../features/02_notebooks_sources_and_ui.md).)
 
 ## Why / what prompted it
 
@@ -13,8 +13,8 @@ Only public sheets can be read today, as CSV. A private sheet needs OAuth.
 ## Open questions and steps
 
 - [ ] OAuth consent flow and where the token lives per user
-- [ ] Which formats first, and which loader for each
-- [ ] Whether new formats get word boxes for highlights
+- [ ] Keep the original of a converted upload, so a download returns the `.docx` itself
+- [ ] Pictures inside Word, PowerPoint and epub files as picture sources
 
 ## Design
 

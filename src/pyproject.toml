@@ -17,6 +17,10 @@ dependencies = [
     # bindings published on PyPI, no build toolchain or external model needed.
     "pytesseract>=0.3.13",
     "qalam>=0.1.1",
+    # Word and PowerPoint uploads, converted to markdown at upload. epub and
+    # html need nothing new: they are XHTML, read with trafilatura and lxml.
+    "mammoth>=1.8",
+    "python-pptx>=1.0",
 
     # --- web ---
     "fastapi[standard]>=0.140.0",
