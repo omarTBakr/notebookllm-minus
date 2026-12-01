@@ -194,7 +194,8 @@ be loaded apart. First runs on the local compose stack:
 A small sample on one machine: it shows the loop works and gives a number to compare the next
 run against, not a benchmark. The
 [measurements section](docs/features/17_evaluation_and_load_testing.md#first-measurements) has
-the detail, including one open finding: answers currently reach the client in one piece.
+the detail, including why answers reached the client in one piece and what it takes on one local GPU
+for them to stream through the guardrail.
 
 ## Development
 

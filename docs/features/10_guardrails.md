@@ -29,9 +29,13 @@ passage stops the stream, and the reader keeps what had already passed.
   characters and a verdict was only looked at when the model sent its next token. Most chat
   answers are shorter than 400 characters, so the whole answer became one passage judged after
   the model had finished: time to first token equalled the total. The judge also shares the answer
-  model when `GUARDRAIL_OUTPUT_MODEL` is unset, and on one Ollama GPU it may queue behind the
-  answer it is judging. A small separate guard model, or `OLLAMA_NUM_PARALLEL` above 1, brings
-  verdicts back sooner.
+  model when `GUARDRAIL_OUTPUT_MODEL` is unset. Measured live on 2026-12-01, Ollama ran one slot
+  (`n_slots = 1`), so each verdict queued behind the answer it was judging. The judge also asked
+  for Ollama's default 4096 context while answers ran at `CHAT_NUM_CTX`, and Ollama reloads a
+  model whenever its context changes. A judge on the answer model now asks for `CHAT_NUM_CTX`,
+  so the reloads stop. To see text before the answer finishes on a single local GPU, also run
+  Ollama with `OLLAMA_NUM_PARALLEL=2` or more, or give the guard a small model of its own
+  (`GUARDRAIL_OUTPUT_MODEL`).
 - **Micro-batching** (`src/application/tasks/jobs/guardrails.py`). Each stage is a
   celery-batches task on its own queue with its own worker and model. A batch goes when
   `GUARDRAIL_BATCH_SIZE` checks are waiting or `GUARDRAIL_BATCH_MAX_WAIT_S` has passed, whichever

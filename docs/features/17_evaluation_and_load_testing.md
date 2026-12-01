@@ -121,9 +121,15 @@ Ingesting the document took 115 s from upload to answerable. A question took 13 
 **The first token arrived with the last** in these runs. In both tools the time to the first piece
 of answer text equalled the time to the end of the answer, to within a few hundredths of a
 second. The cause was the output guardrail: every answer was shorter than one 400-character
-passage, so it was judged and released only after the model had finished. Fixed in 2026-12 with
-a shorter first passage and verdicts released as soon as they are back; see
-[guardrails](10_guardrails.md).
+passage, so it was judged and released only after the model had finished. The guard was changed
+in 2026-12 to use a shorter first passage and to release each verdict as soon as it is back.
+
+A live probe after that change (three questions, gemma4 on one local Ollama) still measured first
+token about equal to total on a short answer: 153 s and 153 s. Ollama ran one slot, so each
+verdict waited behind the answer it was judging, and it reloaded the model between the answer's
+context size and the judge's. The judge now asks for the answer model's context. Text appearing
+before the end on one GPU also needs `OLLAMA_NUM_PARALLEL` of 2 or more, or a separate small
+guard model; see [guardrails](10_guardrails.md).
 
 ## Known limits
 
