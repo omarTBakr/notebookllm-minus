@@ -8,6 +8,7 @@ actor "Input guard model" as gin <<system>>
 actor "Output guard model" as gout <<system>>
 actor "Answer model" as llm <<system>>
 actor "Reranker (llama.cpp)" as tei <<system>>
+actor "Web search\n(SearXNG or Tavily)" as web <<system>>
 
 rectangle "Chat" {
   usecase "Ask a question" as UC_ask
@@ -17,6 +18,8 @@ rectangle "Chat" {
   usecase "Answer chit-chat" as UC_chit
   usecase "Retrieve passages" as UC_retrieve
   usecase "Rerank passages" as UC_rerank
+  usecase "Search the web\n(notebook setting on)" as UC_web
+  usecase "Turn web grounding on/off" as UC_webtoggle
   usecase "Answer each part" as UC_parts
   usecase "Combine the parts" as UC_synth
   usecase "Stream the answer" as UC_stream
@@ -29,6 +32,7 @@ rectangle "Chat" {
 reader --> UC_ask
 reader --> UC_cite
 reader --> UC_actions
+reader --> UC_webtoggle
 
 UC_ask ..> UC_gin : <<include>>
 UC_refuse .> UC_gin : <<extend>>\n[flagged]
@@ -36,6 +40,7 @@ UC_ask ..> UC_plan : <<include>>
 UC_chit .> UC_plan : <<extend>>\n[chitchat]
 UC_plan ..> UC_retrieve : <<include>>
 UC_retrieve ..> UC_rerank : <<include>>
+UC_web .> UC_retrieve : <<extend>>\n[web_search on]
 UC_parts .> UC_rerank : <<extend>>\n[complex]
 UC_parts ..> UC_synth : <<include>>
 UC_ask ..> UC_stream : <<include>>
@@ -48,4 +53,5 @@ UC_plan --> llm
 UC_parts --> llm
 UC_stream --> llm
 UC_rerank --> tei
+UC_web --> web
 @enduml

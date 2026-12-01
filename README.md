@@ -120,6 +120,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Deployment | Docker Compose; `main` deploys when the suite is green | [15](docs/features/15_deployment.md) |
 | Tests and code quality | A suite that needs no network, model or database; Black and Ruff on commit | [16](docs/features/16_tests_and_code_quality.md) |
 | Evaluation and load | Ragas scores the running system's answers; Locust loads it with concurrent users | [17](docs/features/17_evaluation_and_load_testing.md) |
+| Web-search grounding | A notebook can add web pages (self-hosted SearXNG or Tavily) to its passages, cited as links | [18](docs/features/18_web_search_grounding.md) |
 
 **Not yet:** web-search grounding, private Google Sheets, and the audio, slides, video and report
 tiles in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).

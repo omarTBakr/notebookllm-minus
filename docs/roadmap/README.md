@@ -7,7 +7,6 @@ with `TODO` where nothing is decided. When a feature ships, its page moves to
 
 | Planned | What |
 | --- | --- |
-| [Web-search grounding](web_search_grounding.md) | Answer from the web as well as from a notebook's sources, with citations to the pages used. |
 | [Private Google Sheets and more formats](private_google_sheets_and_more_formats.md) | Read a Google Sheet that is not public, and accept formats beyond PDF, txt, markdown, CSV, XLSX and pictures (docx, pptx, epub, html files). |
 | [Studio: audio overview, slides, video, reports, infographic, data table](studio_audio_slides_video_reports.md) | The Studio tiles that are placeholders today. |
 | [Interface: copy, share, apps, sort](ui_copy_share_apps_sort.md) | Sharing a notebook, sorting and filtering sources and notebooks, and the remaining toolbar actions. |

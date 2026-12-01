@@ -10,6 +10,7 @@ participant "InputGuardrail\n(abefore_model)" as gin
 participant "QueryPlanner\n(plan_query)" as planner
 participant "NLPService" as nlp
 participant "Reranker" as rr
+participant "WebSearchService\n(SearXNG | Tavily)" as web
 participant "planner client\n(num_ctx=CHAT_NUM_CTX,\nthinking=False)" as small
 participant "generation client\n(num_ctx=CHAT_NUM_CTX)" as gen
 participant "guard_stream +\nOutputGuardrail" as gout
@@ -28,7 +29,7 @@ alt flagged
 else safe
   chat -> chat : memory search (user facts)
   chat -> nlp : is_grounded(chat)
-  alt grounded
+  alt grounded, or the notebook's web_search is on (and a backend exists)
     chat -> planner : plan_query(question, history)
     planner -> small : generate_structured(QueryPlanSchema)
     small --> planner : intent, standalone_query, sub_queries
@@ -48,14 +49,22 @@ else safe
     else no reranker, or the rerank failed
       chat -> chat : _vector_cut(candidates, top_k):\npassages keep top_k, then up to IMAGE_TOP_K pictures
     end
+    opt web_search on
+      chat -> web : hits(standalone_query)
+      web --> chat : pages (best WEB_SEARCH_FETCH_PAGES read in full,\nthe rest as snippets); failure → none
+      chat -> chat : append after the notebook's passages
+    end
     chat -> chat : build_prompt(question, hits, memory)
-    chat --> route : meta(citations)
+    chat --> route : meta(citations; web ones carry url)
   else complex
     chat --> route : step(plan, sub_queries)
     par for each part
       chat -> planner : search_queries([part], question)
       chat -> nlp : search(part [+ question])
       chat -> rr : rerank(part) (failure: _vector_cut)
+      opt web_search on
+        chat -> web : hits(part)
+      end
     end
     chat -> chat : number passages once across parts
     chat --> route : meta(all citations)

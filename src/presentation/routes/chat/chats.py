@@ -82,6 +82,9 @@ async def get_chat(chat_id: str, http_request: Request):
             "chunk_size": chat.chunk_size or CHAT_CHUNK_SIZE,
             "overlap_size": (chat.overlap_size if chat.overlap_size is not None else CHAT_CHUNK_OVERLAP),
             "web_search": chat.web_search,
+            # Whether the server has a search backend at all (WEB_SEARCH_PROVIDER):
+            # without one the toggle is shown disabled.
+            "web_search_available": bool((settings.WEB_SEARCH_PROVIDER or "").strip()),
             "highlight_color": chat.highlight_color,
             "excluded_assets": chat.excluded_assets,
             "created_at": chat.created_at.isoformat(),

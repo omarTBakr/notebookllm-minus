@@ -177,3 +177,67 @@ async def test_answering_clients_get_a_window_that_holds_a_grounded_prompt(clien
     chat_requests = [r for r in fake_providers.asked_for if r[0] == "chatting"]
     assert chat_requests, "the route never asked for a chat client"
     assert all(num_ctx == get_settings().CHAT_NUM_CTX for _, _, num_ctx, _ in chat_requests)
+
+
+# --- web search ------------------------------------------------------------------------
+
+
+class _WebBackend:
+    name = "fake"
+
+    def __init__(self):
+        self.queries = []
+
+    async def search(self, query, max_results, lang=None):
+        from application.providers.websearch import WebResult
+
+        self.queries.append(query)
+        return [WebResult(title="A page", url="https://a.example/", content="what the web says")]
+
+
+def _sse(text):
+    import json
+
+    return [json.loads(line[5:]) for line in text.splitlines() if line.startswith("data:")]
+
+
+async def test_the_web_toggle_is_off_and_unavailable_by_default(client, seed):
+    body = (await client.get("/chat/chats/c1")).json()
+    assert body["web_search"] is False
+    assert body["web_search_available"] is False
+
+
+async def test_the_web_toggle_round_trips(client, seed, monkeypatch):
+    from shared.utils import get_settings
+
+    monkeypatch.setenv("WEB_SEARCH_PROVIDER", "searxng")
+    get_settings.cache_clear()
+
+    response = await client.patch("/chat/chats/c1/settings", json={"web_search": True})
+
+    assert response.status_code == 200 and response.json()["web_search"] is True
+    body = (await client.get("/chat/chats/c1")).json()
+    assert body["web_search"] is True and body["web_search_available"] is True
+
+
+async def test_a_notebook_with_the_web_on_cites_web_pages(client, seed, fake_providers):
+    backend = _WebBackend()
+    fake_providers._web_search = backend
+    await client.patch("/chat/chats/c1/settings", json={"web_search": True})
+
+    response = await client.post("/chat/chats/c1/message", json={"text": "what is new in halden?"})
+
+    assert response.status_code == 200
+    assert backend.queries, "the web was not searched"
+    meta = next(e for e in _sse(response.text) if e["type"] == "meta")
+    web = [c for c in meta["citations"] if c.get("kind") == "web"]
+    assert web and web[0]["url"] == "https://a.example/"
+
+
+async def test_with_the_web_off_it_is_not_searched(client, seed, fake_providers):
+    backend = _WebBackend()
+    fake_providers._web_search = backend
+
+    await client.post("/chat/chats/c1/message", json={"text": "what is new in halden?"})
+
+    assert backend.queries == []

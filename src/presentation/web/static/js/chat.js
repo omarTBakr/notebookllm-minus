@@ -2,7 +2,7 @@
 
 import { api } from "./api.js";
 import { t } from "./i18n.js";
-import { citationLabel, citationTitle, linkedHint } from "./citation_label.js";
+import { citationLabel, citationTitle, isWebLink, linkedHint } from "./citation_label.js";
 import { renderInto } from "./markdown.js";
 import { state } from "./state.js";
 import { $ } from "./dom.js";
@@ -162,7 +162,16 @@ function citationsBlock(citations) {
 
     let source;
 
-    if (canOpen) {
+    if (isWebLink(cite)) {
+      // A web page opens where it lives, in a new tab. Only http(s): the
+      // URL came from a search engine, not from this app.
+      source = document.createElement("a");
+      source.className = "sources-block__link sources-block__link--web";
+      source.href = cite.url;
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+      source.title = citationTitle(cite, t);
+    } else if (canOpen) {
       // A button, not an anchor: this opens a panel in place, and an <a href>
       // would offer "open in new tab" on a URL that is not a page.
       source = document.createElement("button");

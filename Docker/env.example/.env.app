@@ -118,6 +118,17 @@ GUARDRAIL_OUTPUT_CHUNK_CHARS=400
 # The first passage is shorter, so the reader sees text after one quick check.
 GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS=120
 
+# --- Web search (a notebook's "Ground with web search") ------------------------
+# "" = off | searxng = the `searxng` service, free | tavily = needs TAVILY_API_KEY
+# (the question is sent to Tavily).
+WEB_SEARCH_PROVIDER=searxng
+SEARXNG_URL=http://searxng:8080
+TAVILY_API_KEY=
+WEB_SEARCH_MAX_RESULTS=5
+WEB_SEARCH_FETCH_PAGES=3
+WEB_SEARCH_MAX_CHARS=4000
+WEB_SEARCH_TIMEOUT_S=15
+
 # --- Reranking (the `reranker` service: llama.cpp + bge-reranker-v2-m3 GGUF) --
 RERANKER_ENABLED=true
 RERANKER_PROVIDER="llamacpp"

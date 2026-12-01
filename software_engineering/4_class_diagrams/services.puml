@@ -71,6 +71,10 @@ class SourceService {
   +attach(...)
   +select / rename / delete / locate
 }
+class WebSearchService {
+  +hits(query, lang): list[dict]
+  ' search, read the best pages (UrlSourceService), shape as hits
+}
 class AssetIngestService
 class "document_convert" as DocConvert <<module>> {
   +to_markdown(data, asset_type, filename): str
@@ -142,6 +146,8 @@ ChatService ..> Links : linked partners
 ProcessService ..> Linker : at assemble
 AssetIngestService ..> DocConvert : docx / pptx / epub / html
 ChatService --> MemoryService
+ChatService --> WebSearchService : web_search on
+WebSearchService ..> UrlSourceService : reads pages
 QueryPlanner --> SG
 MemoryService --> SG
 ArtifactService --> SG

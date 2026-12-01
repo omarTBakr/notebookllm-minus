@@ -480,6 +480,24 @@ class Settings(BaseSettings):
     # check instead of after a whole chunk. Capped at GUARDRAIL_OUTPUT_CHUNK_CHARS.
     GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS: int = 120
 
+    # --- web search ----------------------------------------------------------
+    # A notebook's "Ground with web search" setting adds web pages to the
+    # passages an answer is written from, numbered and cited like them.
+    # "" switches it off everywhere (the toggle is disabled), "searxng" asks a
+    # self-hosted SearXNG (free; the `searxng` compose service), "tavily" asks
+    # Tavily's hosted API (needs TAVILY_API_KEY; the question goes to Tavily).
+    WEB_SEARCH_PROVIDER: str = ""
+    SEARXNG_URL: str = "http://searxng:8080"
+    TAVILY_API_KEY: str | None = None
+    # Pages per search, and how many of the best of them are fetched and read
+    # in full (the rest are used as the search engine's snippet).
+    WEB_SEARCH_MAX_RESULTS: int = 5
+    WEB_SEARCH_FETCH_PAGES: int = 3
+    # Characters of one page's text that reach the prompt.
+    WEB_SEARCH_MAX_CHARS: int = 4000
+    # For the search call, and again for fetching the pages.
+    WEB_SEARCH_TIMEOUT_S: float = 15.0
+
     # --- reranking -----------------------------------------------------------
     # A cross-encoder re-scores the vector hits before the best top_k reach the
     # prompt. Served by the `reranker` container: llama.cpp's llama-server with

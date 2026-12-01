@@ -632,6 +632,26 @@ services:
     networks:
       - backend
 
+  # --- web search: SearXNG ---------------------------------------------------
+  #
+  # A self-hosted metasearch engine for a notebook's "Ground with web search"
+  # (WEB_SEARCH_PROVIDER=searxng in env/.env.app). The app queries its JSON API
+  # at http://searxng:8080; no host port. Nothing depends on it: a failed search
+  # answers from the notebook's sources alone. To use Tavily instead, set
+  # WEB_SEARCH_PROVIDER=tavily and TAVILY_API_KEY, and leave this running or not.
+  searxng:
+    image: searxng/searxng:2026.12.1-21ec6283b
+    container_name: searxng
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-local-only-change-me}
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - ./services/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    mem_limit: 512m
+    networks:
+      - backend
+
   # --- LLM tracing + prompt versioning: Langfuse (profile `langfuse`) ----------
   #
   # Langfuse v4 self-hosted: web (UI + ingestion API) and worker, on its own

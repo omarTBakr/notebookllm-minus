@@ -111,4 +111,4 @@ with no backend yet are marked *soon*.
   or `.epub`.
 - Pictures inside Word, PowerPoint and epub files are dropped.
 - Copy, share and sort in the UI: [roadmap](../roadmap/ui_copy_share_apps_sort.md).
-- Web-search grounding is stored per notebook and shown as *soon*: [roadmap](../roadmap/web_search_grounding.md).
+- Web-search grounding: [18](18_web_search_grounding.md). The Sources panel's "Search the web for new sources" box is still *soon*.

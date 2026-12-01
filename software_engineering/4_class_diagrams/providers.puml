@@ -99,4 +99,30 @@ RerankerFactory ..> RerankerInterface : builds
 ProviderCache --> LLMChattingFactory
 ProviderCache --> LLMEmbeddingFactory
 ProviderCache --> RerankerFactory
+
+abstract class WebSearchInterface {
+  +name: str
+  +search(query, max_results, lang): list[WebResult]
+}
+class WebResult <<dataclass>> {
+  +title: str
+  +url: str
+  +content: str
+}
+class SearxngProvider {
+  +base_url
+  ' GET /search?format=json
+}
+class TavilyProvider {
+  +api_key
+  ' POST api.tavily.com/search
+}
+class WebSearchFactory {
+  +create(): WebSearchInterface | None
+}
+WebSearchInterface <|-- SearxngProvider
+WebSearchInterface <|-- TavilyProvider
+WebSearchInterface ..> WebResult
+WebSearchFactory ..> WebSearchInterface : builds (None when off)
+ProviderCache --> WebSearchFactory : web_search()
 @enduml

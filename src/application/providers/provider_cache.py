@@ -30,6 +30,7 @@ from shared.utils import (
 from .chatting import LLMChattingFactory, LLMChattingInterface
 from .embedding import LLMEmbeddingFactory, LLMEmbeddingInterface
 from .reranking import RerankerFactory, RerankerInterface
+from .websearch import WebSearchFactory, WebSearchInterface
 
 logger = get_logger(__name__)
 
@@ -44,6 +45,8 @@ class ProviderCache:
         self._chatting: dict[tuple[str, int | None, bool | None], LLMChattingInterface] = {}
         self._embedding: dict[tuple[str, int], LLMEmbeddingInterface] = {}
         self._reranker: RerankerInterface | None = None
+        self._web_search: WebSearchInterface | None = None
+        self._web_search_built = False
         self._image_embedding = None
 
     def _for_source(self, source: str, backend_field: str, **overrides) -> Settings:
@@ -156,6 +159,18 @@ class ProviderCache:
             logger.info("Opened reranker %s (%s)", type(self._reranker).__name__, self._reranker.model_id)
 
         return self._reranker
+
+    # --- web search --------------------------------------------------------------
+
+    def web_search(self) -> WebSearchInterface | None:
+        """The one web search backend (WEB_SEARCH_PROVIDER), or None when it is off."""
+        if not self._web_search_built:
+            self._web_search = WebSearchFactory(self.settings).create()
+            self._web_search_built = True
+            if self._web_search is not None:
+                logger.info("Opened web search %s", self._web_search.name)
+
+        return self._web_search
 
     # --- multimodal embedding ----------------------------------------------------
 

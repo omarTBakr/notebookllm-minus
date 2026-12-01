@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { citationLabel, citationTitle } from "../../src/presentation/web/static/js/citation_label.js";
+import { citationLabel, citationTitle, isWebLink, webHost } from "../../src/presentation/web/static/js/citation_label.js";
 
 const t = (key) => ({ row: "row", page: "p.", openAtRow: "row!", openAtPage: "page!", openSource: "src!", openAtMoment: "time!" })[key];
 
@@ -35,4 +35,18 @@ test("a linked citation says which citation it came with", async () => {
   assert.equal(linkedHint({ linked_to: 2 }, tt), "↳ with [2]");
   assert.equal(linkedHint({ linked_to: null }, tt), "");
   assert.equal(linkedHint({}, tt), "");
+});
+
+test("a web citation names its page and the site it is on", () => {
+  const cite = { kind: "web", source: "Rainfall in Halden", url: "https://www.example.org/rain" };
+  assert.equal(citationLabel(cite, t), "Rainfall in Halden · example.org");
+  assert.equal(citationTitle(cite, t), "https://www.example.org/rain");
+  assert.equal(isWebLink(cite), true);
+});
+
+test("only an http(s) web citation becomes a link", () => {
+  assert.equal(isWebLink({ kind: "web", url: "javascript:alert(1)" }), false);
+  assert.equal(isWebLink({ kind: "web", url: "not a url" }), false);
+  assert.equal(isWebLink({ kind: "text", url: "https://example.org" }), false);
+  assert.equal(webHost("ftp://example.org/x"), "");
 });

@@ -23,6 +23,8 @@ const PICKERS = ["model-chat", "model-embed"];
 
 function setDisabled(disabled) {
   CONTROLS.forEach((id) => { const el = $(id); if (el) el.disabled = disabled; });
+  // Enabled again only by fill(), and only when the server can search.
+  if (disabled && $("web-search")) $("web-search").disabled = true;
 
   // A picker is a div; the button inside it is the thing that disables.
   PICKERS.forEach((id) => {
@@ -521,6 +523,10 @@ export function showFor(notebook) {
   $("web-search").checked = Boolean(notebook.web_search);
 
   setDisabled(false);
+  // Only switchable when the server has a search backend (WEB_SEARCH_PROVIDER).
+  const webAvailable = Boolean(notebook.web_search_available);
+  $("web-search").disabled = !webAvailable;
+  $("web-search-field").title = webAvailable ? "" : t("webSearchUnavailable");
   status("");
 }
 
@@ -714,6 +720,7 @@ export function bindSettings() {
   bindSlider("chunk-size", "chunk-value", "chunk_size");
   bindSlider("overlap-size", "overlap-value", "overlap_size");
   bindColor("highlight-color", "highlight_color");
+  $("web-search").addEventListener("change", (event) => saveSettings({ web_search: event.target.checked }));
 
   document.querySelectorAll(".btn--lang").forEach((btn) => {
     btn.addEventListener("click", () => {

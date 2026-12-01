@@ -148,8 +148,17 @@ def chat_service(request: Request, chat=None, vision: bool = False) -> ChatServi
         reranker=request.app.providers.reranker(),
         image_index=image_index_service(request),
         vision=vision,
+        web_search=web_search_service(request),
         **guardrails(request, chat),
     )
+
+
+def web_search_service(request: Request):
+    """Web passages for answers, or None when WEB_SEARCH_PROVIDER is off."""
+    from application.services.rag.web import WebSearchService
+
+    backend = request.app.providers.web_search()
+    return WebSearchService(backend) if backend is not None else None
 
 
 def guardrails(request: Request, chat=None) -> dict:
