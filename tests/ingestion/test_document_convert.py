@@ -25,6 +25,13 @@ def test_each_slide_is_its_own_section_with_its_notes():
     assert markdown.index("Slide 1") < markdown.index("Slide 2")
 
 
+def test_a_slide_title_is_the_heading_not_also_a_bullet():
+    data = a_pptx(("Launch plan", ["Ships in March"]))
+    markdown = to_markdown(data, AssetType.PPTX, "deck.pptx")
+    assert "## Slide 1: Launch plan" in markdown
+    assert "- Launch plan" not in markdown
+
+
 def test_an_epub_is_read_in_spine_order():
     data = an_epub(("Chapter One", "It begins."), ("Chapter Two", "It ends."))
     markdown = to_markdown(data, AssetType.EPUB, "book.epub")

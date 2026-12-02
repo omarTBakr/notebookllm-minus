@@ -79,10 +79,13 @@ def _pptx(data: bytes) -> str:
     for number, slide in enumerate(deck.slides, start=1):
         title_shape = slide.shapes.title
         title = title_shape.text_frame.text.strip() if title_shape is not None and title_shape.has_text_frame else ""
+        # python-pptx hands out a new proxy object on every access, so the
+        # title placeholder is recognised by its id, never by identity.
+        title_id = title_shape.shape_id if title_shape is not None else None
         lines = [f"## Slide {number}" + (f": {title}" if title else "")]
 
         for shape in slide.shapes:
-            if shape is title_shape:
+            if shape.shape_id == title_id:
                 continue
             if shape.has_text_frame:
                 for paragraph in shape.text_frame.paragraphs:
