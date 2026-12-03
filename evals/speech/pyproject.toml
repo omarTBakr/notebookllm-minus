@@ -1,0 +1,35 @@
+[project]
+name = "notebookllm-minus-speech-bakeoff"
+version = "0.1.0"
+description = "Pick the local speech-to-text and text-to-speech models for voice mode by measuring them on this machine."
+requires-python = ">=3.12"
+dependencies = [
+    # Speech to text: Whisper on CTranslate2, int8 on CPU or float16 on CUDA. MIT.
+    "faster-whisper>=1.2",
+    # Text to speech (Kokoro, Piper voices) and Silero VAD on ONNX Runtime. Apache-2.0.
+    # piper-tts itself is GPL-3.0 since 1.3; sherpa-onnx runs the same voices.
+    "sherpa-onnx>=1.13,<2",  # 2.0 dropped the espeak frontend Piper voices need
+    "sherpa-onnx-core>=1.13,<2",  # its native libraries; the sdist metadata leaves it out of uv.lock
+    # Word and character error rates.
+    "jiwer>=3.0",
+    # FLEURS test clips, read one parquet row group at a time over HTTP.
+    "huggingface-hub>=0.26",
+    "pyarrow>=17",
+    "soundfile>=0.12",
+    "numpy>=1.26",
+]
+
+# CUDA runtime for faster-whisper on the GPU: `uv run --group cuda ...`.
+[dependency-groups]
+cuda = [
+    "nvidia-cublas-cu12",
+    "nvidia-cudnn-cu12>=9,<10",
+]
+
+[tool.uv]
+package = false
+python-preference = "managed"
+
+[tool.black]
+target-version = ["py312"]
+line-length = 120
