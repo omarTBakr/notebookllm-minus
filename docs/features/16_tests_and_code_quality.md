@@ -32,6 +32,7 @@ uv run pytest -q ../tests -p no:cacheprovider --ignore=../tests/frontend; echo "
 | `tests/architecture/test_layering.py` | fails the build if a tier imports one it should not |
 | `tests/evals/` | the pure parts of the evaluation tooling |
 | `tests/frontend/` | progress, markdown, citation labels, attachments, the auth form (`node --test`) |
+| `speech/tests/` | the speech service, its own project: `cd speech && uv run python -m pytest` (a separate CI job) |
 
 - **Fakes, not mocks of the world** (`tests/support/`). `db.py` is an in-memory `DbProvider`,
   `llm.py` holds streaming and planning chat clients, and `ingest.py` runs what an upload queued

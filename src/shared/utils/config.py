@@ -498,6 +498,17 @@ class Settings(BaseSettings):
     # For the search call, and again for fetching the pages.
     WEB_SEARCH_TIMEOUT_S: float = 15.0
 
+    # --- voice mode ----------------------------------------------------------
+    # Talking to a notebook: speech to text and spoken replies from the local
+    # `speech` service (speech/ in this repository; Whisper, Piper, Kokoro).
+    # "" switches it off everywhere (no microphone button); "local" uses the
+    # service at SPEECH_URL: http://speech:8000 in Docker (CPU), or
+    # http://host.docker.internal:8090 when speech/run-host.sh runs it on the
+    # host with the GPU.
+    SPEECH_PROVIDER: str = ""
+    SPEECH_URL: str = "http://speech:8000"
+    SPEECH_TIMEOUT_S: float = 30.0
+
     # --- reranking -----------------------------------------------------------
     # A cross-encoder re-scores the vector hits before the best top_k reach the
     # prompt. Served by the `reranker` container: llama.cpp's llama-server with

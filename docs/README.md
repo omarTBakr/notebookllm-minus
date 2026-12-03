@@ -34,6 +34,7 @@ Where the detail lives:
 | 16 | Tests and code quality | [16_tests_and_code_quality](features/16_tests_and_code_quality.md) | |
 | 17 | Evaluation (Ragas) and load testing (Locust) | [17_evaluation_and_load_testing](features/17_evaluation_and_load_testing.md) | [evaluation and load](../software_engineering/3_sequence_diagrams/evaluation_and_load.png) |
 | 18 | Web-search grounding (SearXNG or Tavily) | [18_web_search_grounding](features/18_web_search_grounding.md) | [agentic answer path](../software_engineering/3_sequence_diagrams/chat_agentic_rag.png) |
+| 19 | Voice conversation: local speech to text and voices (Arabic, English) | [19_voice_conversation](features/19_voice_conversation.md) | [speech streaming](../software_engineering/3_sequence_diagrams/speech_streaming.png), [speech service](../software_engineering/4_class_diagrams/speech_service.png) |
 
 Every feature page has the same sections: **What it does**, **How it works**, **Settings**,
 **API**, **Data**, **Tests**, **Diagrams**, **Known limits**. A section is left out when it would

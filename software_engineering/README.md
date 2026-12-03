@@ -2,7 +2,7 @@
 
 UML for NotebookLLM⁻, written in PlantUML. Every `.puml` has its rendered `.png` committed next
 to it. The diagrams describe the system as it is now, including accounts and per-user isolation,
-agentic answering, reranking, guardrails, Langfuse, and pictures as searchable sources (multimodal retrieval). Update them in the same change as the code they describe.
+agentic answering, reranking, guardrails, Langfuse, pictures as searchable sources (multimodal retrieval), and the local speech service for voice mode. Update them in the same change as the code they describe.
 
 The written documentation, one page per feature, is in [`docs/`](../docs/README.md).
 
@@ -58,6 +58,7 @@ different jar. `_style.iuml` holds the shared look.
 | `/memory` | [memory](3_sequence_diagrams/memory.png) |
 | Langfuse tracing and prompt versions | [langfuse_tracing](3_sequence_diagrams/langfuse_tracing.png) |
 | Pictures at ingest: find, caption, chunk, link, embed | [image_ingest](3_sequence_diagrams/image_ingest.png) |
+| Speech service: live transcript, then a spoken reply | [speech_streaming](3_sequence_diagrams/speech_streaming.png) |
 | A question with pictures: both indexes, linked partners, with or without vision | [image_query_answer](3_sequence_diagrams/image_query_answer.png) |
 | Evaluation and load: Ragas scores the deployed system, Locust loads it | [evaluation_and_load](3_sequence_diagrams/evaluation_and_load.png) |
 | Visualization: Grafana, Flower and RabbitMQ behind the app's session, Langfuse on the open notebook | [visualization](3_sequence_diagrams/visualization.png) |
@@ -67,7 +68,8 @@ different jar. `_style.iuml` holds the shared look.
 | Scope | Diagram |
 | --- | --- |
 | **Whole system**, layers and main classes | [system_overview](4_class_diagrams/system_overview.png) |
-| Providers: chat, embedding, reranking | [providers](4_class_diagrams/providers.png) |
+| Providers: chat, embedding, reranking, web search, speech | [providers](4_class_diagrams/providers.png) |
+| Speech service: Whisper, VAD, voices, device policy | [speech_service](4_class_diagrams/speech_service.png) |
 | Application services | [services](4_class_diagrams/services.png) |
 | Data tier: providers, repositories, models | [data_repositories](4_class_diagrams/data_repositories.png) |
 | Guardrails (LangChain middleware) and Celery jobs | [guardrails_and_tasks](4_class_diagrams/guardrails_and_tasks.png) |

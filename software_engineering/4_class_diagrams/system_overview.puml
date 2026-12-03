@@ -53,6 +53,8 @@ package "application" {
     interface LLMEmbeddingInterface
     interface RerankerInterface
     interface ImageEmbeddingInterface
+    interface WebSearchInterface
+    interface SpeechInterface
   }
   package "tasks" {
     class "ingest jobs\n(fetch, process, parse,\npostprocess, assemble, summarise)" as IngestJobs
@@ -115,6 +117,8 @@ SG --> LLMChattingInterface
 ProviderCache --> LLMChattingInterface
 ProviderCache --> LLMEmbeddingInterface
 ProviderCache --> RerankerInterface
+ProviderCache --> WebSearchInterface
+ProviderCache --> SpeechInterface : voice mode (speech service)
 NLPService --> LLMEmbeddingInterface
 NLPService --> VectorRepository
 ChatService --> ImageIndexService : pictures

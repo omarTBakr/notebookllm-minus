@@ -30,6 +30,7 @@ from shared.utils import (
 from .chatting import LLMChattingFactory, LLMChattingInterface
 from .embedding import LLMEmbeddingFactory, LLMEmbeddingInterface
 from .reranking import RerankerFactory, RerankerInterface
+from .speech import SpeechFactory, SpeechInterface
 from .websearch import WebSearchFactory, WebSearchInterface
 
 logger = get_logger(__name__)
@@ -47,6 +48,8 @@ class ProviderCache:
         self._reranker: RerankerInterface | None = None
         self._web_search: WebSearchInterface | None = None
         self._web_search_built = False
+        self._speech: SpeechInterface | None = None
+        self._speech_built = False
         self._image_embedding = None
 
     def _for_source(self, source: str, backend_field: str, **overrides) -> Settings:
@@ -171,6 +174,18 @@ class ProviderCache:
                 logger.info("Opened web search %s", self._web_search.name)
 
         return self._web_search
+
+    # --- speech (voice mode) ------------------------------------------------------
+
+    def speech(self) -> SpeechInterface | None:
+        """The one speech backend (SPEECH_PROVIDER), or None when voice mode is off."""
+        if not self._speech_built:
+            self._speech = SpeechFactory(self.settings).create()
+            self._speech_built = True
+            if self._speech is not None:
+                logger.info("Opened speech %s at %s", self._speech.name, self.settings.SPEECH_URL)
+
+        return self._speech
 
     # --- multimodal embedding ----------------------------------------------------
 

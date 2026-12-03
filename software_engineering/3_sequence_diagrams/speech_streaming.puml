@@ -1,0 +1,45 @@
+@startuml
+!include ../_style.iuml
+title Speech service — a live transcript, then a spoken reply
+autonumber "<b>0"
+
+participant "Client\n(phase 2: the app's voice route)" as client
+participant "WS /stt\nStreamSession" as session
+participant "Silero VAD" as vad
+participant "Whisper large-v3-turbo\n(GPU when free, else CPU int8)" as whisper
+participant "POST /tts\nVoices" as tts
+participant "Piper / Kokoro\n(CPU)" as voice
+
+client -> session : connect ?lang=auto
+loop every 20 ms
+  client -> session : 16 kHz PCM frame
+  session -> vad : accept(samples)
+end
+vad --> session : speech detected
+session -> session : keep 0.3 s pre-roll
+session --> client : speech_start  (barge-in cue)
+
+loop while speaking, every SPEECH_PARTIAL_INTERVAL_S (GPU only by default)
+  session -> whisper : transcribe(pre-roll + open utterance)
+  whisper --> session : text, lang
+  session --> client : partial
+end
+
+vad --> session : segment closed (SPEECH_END_SILENCE_S of silence)
+session -> whisper : transcribe(pre-roll + segment)\nin order, by one worker
+note right of whisper
+  not ar/en → retried as the likelier of the two;
+  known hallucinations dropped
+end note
+whisper --> session : text, lang, prob
+session --> client : final {text, lang, decode_s, device}
+
+== the reply (phase 2 sends the answer a sentence at a time) ==
+client -> tts : {text, voice?, lang}
+tts -> tts : resolve voice (wrong language → that language's default)\nsplit into sentences, drop markdown and [n]
+loop each sentence
+  tts -> voice : generate(sentence, speaker)
+  voice --> tts : samples
+  tts --> client : PCM chunk (X-Sample-Rate, X-Voice)
+end
+@enduml

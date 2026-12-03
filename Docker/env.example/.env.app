@@ -129,6 +129,14 @@ WEB_SEARCH_FETCH_PAGES=3
 WEB_SEARCH_MAX_CHARS=4000
 WEB_SEARCH_TIMEOUT_S=15
 
+# --- Voice mode (talk to a notebook; the `speech` service, profile `voice`) ----
+# "" = off (no microphone button) | local = the speech service.
+# In Docker: http://speech:8000 (CPU). On the host with the GPU
+# (speech/run-host.sh): http://host.docker.internal:8090.
+SPEECH_PROVIDER=
+SPEECH_URL=http://speech:8000
+SPEECH_TIMEOUT_S=30
+
 # --- Reranking (the `reranker` service: llama.cpp + bge-reranker-v2-m3 GGUF) --
 RERANKER_ENABLED=true
 RERANKER_PROVIDER="llamacpp"

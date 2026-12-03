@@ -68,9 +68,33 @@ jobs:
       - name: run the test suite
         run: uv run --project src python -m pytest -q
 
+  speech:
+    name: speech service tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: install uv
+        run: pip install --disable-pip-version-check uv
+
+      # Its own project (speech/), without the CUDA group. The tests use fakes
+      # and download no models; the real-model round trip is skipped here.
+      - name: install dependencies
+        run: uv sync --locked --project speech
+
+      - name: run the speech tests
+        working-directory: speech
+        run: uv run python -m pytest -q
+
   deploy:
     name: restart the service
-    needs: test              # nothing reaches the box unless the suite is green
+    needs: [test, speech]    # nothing reaches the box unless both suites are green
     # Only the private repo has SSH_MAIN_HOST_IP and SSH_MAIN_PRIVATE_KEY, and
     # secrets do not cross repositories. Without this the public mirror runs
     # this job with empty strings and fails on every single push, which trains

@@ -10,6 +10,8 @@ class ProviderCache {
   +chatting(model_id, num_ctx, thinking): LLMChattingInterface
   +embedding(model_id, dimensions): LLMEmbeddingInterface
   +reranker(): RerankerInterface
+  +web_search(): WebSearchInterface | None
+  +speech(): SpeechInterface | None
   +aclose_all()
 }
 
@@ -125,4 +127,41 @@ WebSearchInterface <|-- TavilyProvider
 WebSearchInterface ..> WebResult
 WebSearchFactory ..> WebSearchInterface : builds (None when off)
 ProviderCache --> WebSearchFactory : web_search()
+
+abstract class SpeechInterface {
+  +name: str
+  +health(): dict
+  +voices(): VoiceCatalog
+  +speak(text, voice, lang, speed): async ctx SpokenAudio
+  +transcript_url(lang): str
+}
+class VoiceCatalog <<dataclass>> {
+  +voices: list[Voice]
+  +defaults: dict[lang, voice id]
+}
+class Voice <<dataclass>> {
+  +id: str
+  +lang: str
+  +label: str
+  +description: str
+  +slow_on_cpu: bool
+}
+class SpokenAudio <<dataclass>> {
+  +sample_rate: int
+  +voice: str
+  +chunks: AsyncIterator[bytes]
+}
+class LocalSpeechProvider {
+  +base_url
+  ' the `speech` service: GET /voices, POST /tts, WS /stt
+}
+class SpeechFactory {
+  +create(): SpeechInterface | None
+}
+SpeechInterface <|-- LocalSpeechProvider
+SpeechInterface ..> VoiceCatalog
+VoiceCatalog o-- Voice
+SpeechInterface ..> SpokenAudio
+SpeechFactory ..> SpeechInterface : builds (None when off)
+ProviderCache --> SpeechFactory : speech()
 @enduml
