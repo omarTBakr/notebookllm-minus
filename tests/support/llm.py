@@ -88,10 +88,14 @@ class FakeProviderCache:
         self.asked_for.append(("reranker",))
         return getattr(self, "_reranker", None) or NoopReranker()
 
-    def web_search(self):
+    def web_search(self, provider=None):
         """None, like the real cache with WEB_SEARCH_PROVIDER unset, unless a test sets one."""
-        self.asked_for.append(("web_search",))
+        self.asked_for.append(("web_search", provider))
         return getattr(self, "_web_search", None)
+
+    def web_search_providers(self):
+        """The engines chat settings may pick: none unless a test sets them."""
+        return list(getattr(self, "_web_search_providers", []))
 
     def speech(self):
         """None, like the real cache with SPEECH_PROVIDER unset, unless a test sets one."""

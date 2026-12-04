@@ -22,6 +22,7 @@ rectangle "Operations" {
   usecase "Set guard models, batch size,\nwait and fail mode" as UC_guard
   usecase "Turn the reranker / agentic RAG\non or off" as UC_toggles
   usecase "Switch the guardrails on or off\nfor everyone (chat settings)" as UC_guard_switch
+  usecase "Choose the web search engine\n(SearXNG or Tavily)" as UC_engine
 }
 
 operator --> UC_trace
@@ -33,6 +34,7 @@ operator --> UC_tasks
 operator --> UC_guard
 operator --> UC_toggles
 user --> UC_guard_switch
+user --> UC_engine
 
 UC_trace --> langfuse
 UC_cost --> langfuse

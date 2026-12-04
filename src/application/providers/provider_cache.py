@@ -46,8 +46,7 @@ class ProviderCache:
         self._chatting: dict[tuple[str, int | None, bool | None], LLMChattingInterface] = {}
         self._embedding: dict[tuple[str, int], LLMEmbeddingInterface] = {}
         self._reranker: RerankerInterface | None = None
-        self._web_search: WebSearchInterface | None = None
-        self._web_search_built = False
+        self._web_searches: dict[str, WebSearchInterface | None] = {}
         self._speech: SpeechInterface | None = None
         self._speech_built = False
         self._image_embedding = None
@@ -165,15 +164,23 @@ class ProviderCache:
 
     # --- web search --------------------------------------------------------------
 
-    def web_search(self) -> WebSearchInterface | None:
-        """The one web search backend (WEB_SEARCH_PROVIDER), or None when it is off."""
-        if not self._web_search_built:
-            self._web_search = WebSearchFactory(self.settings).create()
-            self._web_search_built = True
-            if self._web_search is not None:
-                logger.info("Opened web search %s", self._web_search.name)
+    def web_search(self, provider: str | None = None) -> WebSearchInterface | None:
+        """The web search backend *provider* names (default: WEB_SEARCH_PROVIDER), or None when off.
 
-        return self._web_search
+        One client per engine, built on first use.
+        """
+        factory = WebSearchFactory(self.settings)
+        name = (provider or factory.default()).strip().lower()
+        if name not in self._web_searches:
+            self._web_searches[name] = factory.create(name or None)
+            if self._web_searches[name] is not None:
+                logger.info("Opened web search %s", self._web_searches[name].name)
+
+        return self._web_searches[name]
+
+    def web_search_providers(self) -> list[str]:
+        """The engines chat settings may choose between (empty while web search is off)."""
+        return WebSearchFactory(self.settings).available()
 
     # --- speech (voice mode) ------------------------------------------------------
 

@@ -18,6 +18,7 @@ from shared.utils import get_logger, get_settings
 logger = get_logger(__name__)
 
 GUARDRAILS_ENABLED = "guardrails_enabled"
+WEB_SEARCH_PROVIDER = "web_search_provider"
 CACHE_S = 5.0
 
 
@@ -51,3 +52,23 @@ class AppSettingsService:
         self.cache.pop(GUARDRAILS_ENABLED, None)
         logger.info("Guardrails switched %s for every notebook by user %s", "on" if enabled else "off", user_id)
         return await self.guardrails()
+
+    async def web_search(self, available: list[str]) -> dict:
+        """``{"provider", "providers", "source"}``: the engine answers search with, among *available*.
+
+        The stored choice wins while that engine is still configured; otherwise
+        WEB_SEARCH_PROVIDER. "" when web search is off.
+        """
+        stored = await self._stored(WEB_SEARCH_PROVIDER)
+        if stored and stored in available:
+            return {"provider": stored, "providers": available, "source": "db"}
+        default = (get_settings().WEB_SEARCH_PROVIDER or "").strip().lower()
+        return {"provider": default if available else "", "providers": available, "source": "env"}
+
+    async def set_web_search(self, provider: str, available: list[str], user_id: str | None) -> dict:
+        if provider not in available:
+            raise ValueError(f"{provider!r} is not set up on this server (available: {available})")
+        await self.repository.set(WEB_SEARCH_PROVIDER, provider, user_id)
+        self.cache.pop(WEB_SEARCH_PROVIDER, None)
+        logger.info("Web search engine set to %s for every notebook by user %s", provider, user_id)
+        return await self.web_search(available)

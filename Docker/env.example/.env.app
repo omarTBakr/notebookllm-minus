@@ -120,7 +120,9 @@ GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS=120
 
 # --- Web search (a notebook's "Ground with web search") ------------------------
 # "" = off | searxng = the `searxng` service, free | tavily = needs TAVILY_API_KEY
-# (the question is sent to Tavily).
+# (the question is sent to Tavily). This is the default engine; with a key below
+# as well, chat settings > Search engine switches between the two. Get a key at
+# https://app.tavily.com, paste it after TAVILY_API_KEY=, then `make up-app`.
 WEB_SEARCH_PROVIDER=searxng
 SEARXNG_URL=http://searxng:8080
 TAVILY_API_KEY=

@@ -91,6 +91,8 @@ class AppSettingsService {
   +guardrails(): {enabled, source}
   +guardrails_enabled(): bool
   +set_guardrails(enabled, user_id)
+  +web_search(available): {provider, providers, source}
+  +set_web_search(provider, available, user_id)
   -- 5 s per-process cache; unset = GUARDRAILS_ENABLED --
 }
 class ModelService

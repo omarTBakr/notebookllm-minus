@@ -26,6 +26,7 @@ function setDisabled(disabled) {
   // Enabled again only by fill(), and only when the server can search.
   if (disabled && $("web-search")) $("web-search").disabled = true;
   if ($("guardrails")) $("guardrails").disabled = disabled;
+  if (disabled && $("web-engine")) $("web-engine").disabled = true;
 
   // A picker is a div; the button inside it is the thing that disables.
   PICKERS.forEach((id) => {
@@ -527,6 +528,7 @@ export function showFor(notebook) {
   $("web-search").checked = Boolean(notebook.web_search);
   // Global, not per notebook: the same value in every notebook's settings.
   $("guardrails").checked = Boolean(notebook.guardrails_enabled);
+  paintEngine(notebook);
 
   setDisabled(false);
   // Only switchable when the server has a search backend (WEB_SEARCH_PROVIDER).
@@ -538,6 +540,32 @@ export function showFor(notebook) {
 
 // --- saving -------------------------------------------------------------------
 
+/** The search engine picker: the app-wide choice, among the engines set up. */
+function paintEngine(notebook) {
+  const select = $("web-engine");
+  const providers = notebook.web_search_providers ?? [];
+  for (const option of select.options) option.disabled = !providers.includes(option.value);
+  select.value = notebook.web_search_provider || providers[0] || "searxng";
+  select.disabled = providers.length < 2;
+  const hint = !providers.length
+    ? t("webSearchUnavailable")
+    : !providers.includes("tavily") ? t("webEngineTavilyMissing") : t("webEngineHint");
+  $("web-engine-hint").textContent = hint;
+}
+
+async function saveEngine(select) {
+  try {
+    const result = await api.setAppSettings({ web_search_provider: select.value });
+    if (state.notebook) {
+      state.notebook.web_search_provider = result.web_search_provider;
+      state.notebook.web_search_providers = result.web_search_providers;
+    }
+    status(t("webEngineSaved").replace("{name}", select.options[select.selectedIndex].textContent));
+  } catch (error) {
+    if (state.notebook) paintEngine(state.notebook);
+    status(error.message);
+  }
+}
 
 /** The guardrails switch is app-wide (every notebook, every user), so it is
  * saved on its own endpoint rather than with the notebook's settings. */
@@ -743,6 +771,7 @@ export function bindSettings() {
   bindColor("highlight-color", "highlight_color");
   $("web-search").addEventListener("change", (event) => saveSettings({ web_search: event.target.checked }));
   $("guardrails").addEventListener("change", (event) => saveGuardrails(event.target));
+  $("web-engine").addEventListener("change", (event) => saveEngine(event.target));
 
   document.querySelectorAll(".btn--lang").forEach((btn) => {
     btn.addEventListener("click", () => {
