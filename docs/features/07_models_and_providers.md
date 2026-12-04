@@ -112,6 +112,9 @@ source and groups the result twice.
 model id carries its source (`local/gemma4:e4b`, `nvidia/meta/llama-3.2-11b-vision-instruct`)
 and that prefix selects the *provider*, so one notebook can run on a local model while the
 next runs on NVIDIA — something a single global `GENERATION_BACKEND` cannot express.
+A notebook saved with a bare Ollama name (`nomic-embed-text`) is matched to the catalogue's
+`local/nomic-embed-text:latest`, since Ollama reads a missing tag as `:latest`; before that the
+picker badged a working model MISSING.
 
 **By parameter size** — under 8B, 8B–30B, over 30B, sorted smallest first. Ollama reports the
 count; NVIDIA does not, so it is read out of the tag, where nearly every model carries one. A
