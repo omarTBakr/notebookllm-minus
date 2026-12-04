@@ -79,6 +79,17 @@ class UserRow(Base):
     updated_at: Mapped[datetime] = _utcnow_column()
 
 
+class AppSettingRow(Base):
+    """One app-wide setting (migration 0014). The key is the primary key."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column(_BIZ_ID, nullable=True)
+    updated_at: Mapped[datetime] = _utcnow_column()
+
+
 class AuthSessionRow(Base):
     __tablename__ = "auth_sessions"
 

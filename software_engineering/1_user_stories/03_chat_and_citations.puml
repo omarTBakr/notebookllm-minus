@@ -40,8 +40,20 @@ rectangle "Grounded chat" {
     * If the reranker is down or slow, retrieval falls back to the no-reranker cut:
       passages keep their top_k and pictures come after, capped at IMAGE_TOP_K.
   ]
+  card US3_5 [
+    **US-3.5  Ground an answer in the web too**
+    As a //reader//, I want a notebook to add web pages to its passages when I ask,
+    so that a question my sources do not cover still gets a cited answer.
+    ----
+    * "Ground with web search" is a per-notebook setting; disabled when the server has no backend.
+    * Web pages are numbered after the notebook's passages and cited as links to the page.
+    * Works on a notebook with no sources; small talk searches nothing.
+    * SearXNG keeps the question on my own server; Tavily is a hosted option.
+    * A failed search answers from the notebook alone.
+  ]
 }
 US3_1 -[hidden]down- US3_2
 US3_2 -[hidden]down- US3_3
 US3_3 -[hidden]down- US3_4
+US3_4 -[hidden]down- US3_5
 @enduml

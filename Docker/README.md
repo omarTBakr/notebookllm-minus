@@ -42,6 +42,7 @@ Then:
 | Prometheus | http://localhost:9090 — check `/targets` first |
 | Langfuse | http://localhost:3001 — profile `langfuse`, see [Observability](#observability) |
 | Reranker | http://localhost:8082 — llama.cpp `llama-server` with `bge-reranker-v2-m3` (Q8_0 GGUF, ~640 MB downloaded on first start, ~1 GB RAM) |
+| Speech (voice mode) | profile `voice`, no host port: `docker compose --profile voice up -d speech`. Whisper turbo and the Piper/Kokoro voices on the CPU, ~2 GB downloaded on first start, ~2.75 GB RAM. For the GPU, run `make voice` (`speech/run-host.sh`) on the host instead. The app needs `SPEECH_PROVIDER=local` and `SPEECH_URL` in `env/.env.app`; nginx passes the voice WebSocket through. See [voice conversation: try it](../docs/features/19_voice_conversation.md#try-it-on-this-machine) |
 
 `docker compose down` stops it; `docker compose down -v` also destroys the databases.
 

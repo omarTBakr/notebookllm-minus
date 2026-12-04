@@ -613,3 +613,156 @@ def test_the_studio_soft_limit_must_be_below_the_hard_limit():
 
     with pytest.raises(ValidationError, match="STUDIO_TASK_SOFT_TIME_LIMIT"):
         Settings(STUDIO_TASK_SOFT_TIME_LIMIT=1860, CELERY_TASK_TIME_LIMIT=1860)
+
+
+# --- reports --------------------------------------------------------------------------
+
+
+class ReportClient(FakeClient):
+    """FakeClient, plus the two report calls: findings per batch, then one outline."""
+
+    def __init__(self, outline_fails=False, **kwargs):
+        super().__init__(**kwargs)
+        self.outline_fails = outline_fails
+        self.outline_calls = 0
+
+    async def generate_text(self, prompt, max_tokens=None, temperature=None, **_):
+        if "list of findings" in prompt:
+            self.outline_calls += 1
+            if self.outline_fails:
+                return "not json"
+            numbers = [int(line.split(".")[0]) for line in prompt.splitlines() if line[:1].isdigit()]
+            # The first finding is left out on purpose: it must land in "Other findings".
+            return json.dumps(
+                {
+                    "title": "The report",
+                    "summary": "What the document establishes.",
+                    "sections": [
+                        {"heading": "Background", "members": [n for n in numbers if n % 2 and n != 1] or [3]},
+                        {"heading": "Results", "members": [n for n in numbers if not n % 2] or [2]},
+                    ],
+                }
+            )
+
+        if "briefing report" in prompt and "### Summary" in prompt:
+            self.generate_calls += 1
+            orders = [int(line.split()[-1]) for line in prompt.splitlines() if line.startswith("### Summary")]
+            return json.dumps(
+                {
+                    "points": [
+                        {"heading": f"H{order}", "text": f"Finding {order}.", "chunk_order": order}
+                        for order in orders[: self.items_per_call]
+                    ]
+                }
+            )
+
+        return await super().generate_text(prompt, max_tokens=max_tokens, temperature=temperature)
+
+
+async def test_a_report_arranges_every_finding_into_sections(notebook, fake_db):
+    client = await notebook(chunk_count=25, client=ReportClient())
+
+    await studio._run_generation("c1", ArtifactKind.REPORT.value)
+
+    artifact = await fake_db.artifacts().find_artifact("c1", "report")
+
+    assert artifact.status == ArtifactStatus.COMPLETE.value
+    assert client.outline_calls == 1
+    assert len(artifact.items) == 8, "no finding is lost to the outline"
+    sections = [item["section"] for item in artifact.items]
+    assert sections == sorted(sections, key=["Background", "Results", "Other findings"].index)
+    assert "Other findings" in sections  # the finding no section claimed
+    assert artifact.items[0]["report_title"] == "The report"
+    assert artifact.items[0]["report_summary"] == "What the document establishes."
+    assert sum("report_title" in item for item in artifact.items) == 1
+    assert all(item["asset_id"] == "a1" for item in artifact.items)
+
+
+async def test_a_failed_report_outline_keeps_the_findings(notebook, fake_db):
+    await notebook(chunk_count=13, client=ReportClient(outline_fails=True))
+
+    await studio._run_generation("c1", ArtifactKind.REPORT.value)
+
+    artifact = await fake_db.artifacts().find_artifact("c1", "report")
+    assert artifact.status == ArtifactStatus.COMPLETE.value
+    assert len(artifact.items) == 4
+    assert not any("section" in item for item in artifact.items)
+
+
+# --- data tables ----------------------------------------------------------------------
+
+
+class TableClient(FakeClient):
+    """FakeClient, plus the two table calls: facts per batch, then one column choice.
+
+    Every chunk yields a population and an area for one of three cities, the
+    population under two spellings, so the column call has names to merge.
+    """
+
+    def __init__(self, columns_fail=False, **kwargs):
+        super().__init__(items_per_call=8, **kwargs)
+        self.columns_fail = columns_fail
+        self.column_calls = 0
+
+    async def generate_text(self, prompt, max_tokens=None, temperature=None, **_):
+        if "attribute names" in prompt:
+            self.column_calls += 1
+            if self.columns_fail:
+                return "not json"
+            names = {
+                int(line.split(".")[0]): line.split(". ", 1)[1] for line in prompt.splitlines() if line[:1].isdigit()
+            }
+            return json.dumps(
+                {
+                    "columns": [
+                        {"heading": "Population", "members": [n for n, v in names.items() if "pop" in v.lower()]},
+                        {"heading": "Area", "members": [n for n, v in names.items() if "area" in v.lower()]},
+                    ]
+                }
+            )
+
+        if "comparison" in prompt and "### Summary" in prompt:
+            self.generate_calls += 1
+            orders = [int(line.split()[-1]) for line in prompt.splitlines() if line.startswith("### Summary")]
+            facts = []
+            for order in orders[:4]:
+                city = f"City {order % 3}"
+                facts.append(
+                    {
+                        "subject": city,
+                        "attribute": "Population" if order % 2 else "population count",
+                        "value": f"{order}000",
+                        "chunk_order": order,
+                    }
+                )
+                facts.append({"subject": city, "attribute": "Area", "value": f"{order} km2", "chunk_order": order})
+            return json.dumps({"facts": facts})
+
+        return await super().generate_text(prompt, max_tokens=max_tokens, temperature=temperature)
+
+
+async def test_a_data_table_pivots_facts_into_one_row_per_subject(notebook, fake_db):
+    client = await notebook(chunk_count=25, client=TableClient())
+
+    await studio._run_generation("c1", ArtifactKind.DATA_TABLE.value)
+
+    artifact = await fake_db.artifacts().find_artifact("c1", "data_table")
+
+    assert artifact.status == ArtifactStatus.COMPLETE.value
+    assert client.column_calls == 1
+    assert artifact.items[0]["columns"] == ["Population", "Area"]
+    assert sorted(row["subject"] for row in artifact.items) == ["City 0", "City 1", "City 2"]
+    for row in artifact.items:
+        assert set(row["cells"]) == {"Population", "Area"}
+        for cell in row["cells"].values():
+            assert cell["asset_id"] == "a1" and cell["chunk_order"] is not None  # every cell cites its fact
+
+
+async def test_a_failed_column_choice_keeps_the_facts(notebook, fake_db):
+    await notebook(chunk_count=13, client=TableClient(columns_fail=True))
+
+    await studio._run_generation("c1", ArtifactKind.DATA_TABLE.value)
+
+    artifact = await fake_db.artifacts().find_artifact("c1", "data_table")
+    assert artifact.status == ArtifactStatus.COMPLETE.value
+    assert artifact.items and all({"subject", "attribute", "value"} <= set(item) for item in artifact.items)

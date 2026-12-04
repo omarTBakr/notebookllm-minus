@@ -33,7 +33,11 @@ def _env_files() -> list[str]:
 
 
 def _dockerfiles() -> list[str]:
-    return re.findall(r"^\s*dockerfile:\s*(\S+)", _compose_text(), re.MULTILINE)
+    """Each `dockerfile:`, joined to its build `context:` (relative to Docker/), from the repo root."""
+    pairs = re.findall(r"^\s*context:\s*(\S+)\s*\n(?:\s*#.*\n)*\s*dockerfile:\s*(\S+)", _compose_text(), re.MULTILINE)
+    return [
+        str(((DOCKER_DIR / context).resolve() / dockerfile).relative_to(REPO_ROOT)) for context, dockerfile in pairs
+    ]
 
 
 def test_compose_file_exists():
@@ -59,7 +63,7 @@ def test_every_mount_lives_under_services(source):
 
 @pytest.mark.parametrize("path", _dockerfiles())
 def test_every_dockerfile_exists(path):
-    """`dockerfile:` is relative to the build context, which is the repo root."""
+    """`dockerfile:` is relative to its build context: the repo root for the app, speech/ for speech."""
     assert (REPO_ROOT / path).is_file(), f"compose builds {path}, which does not exist"
 
 

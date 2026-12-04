@@ -21,6 +21,7 @@ rectangle "Operations" {
   usecase "Open the tools inside the app\n(Visualization)" as UC_viz
   usecase "Set guard models, batch size,\nwait and fail mode" as UC_guard
   usecase "Turn the reranker / agentic RAG\non or off" as UC_toggles
+  usecase "Switch the guardrails on or off\nfor everyone (chat settings)" as UC_guard_switch
 }
 
 operator --> UC_trace
@@ -31,6 +32,7 @@ operator --> UC_metrics
 operator --> UC_tasks
 operator --> UC_guard
 operator --> UC_toggles
+user --> UC_guard_switch
 
 UC_trace --> langfuse
 UC_cost --> langfuse

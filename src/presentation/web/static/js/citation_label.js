@@ -14,6 +14,12 @@
  *  - anything else: just the source's name
  */
 export function citationLabel(cite, t) {
+  // A web page: its title, then the site it is on.
+  if (cite.kind === "web") {
+    const host = webHost(cite.url);
+    return host && host !== cite.source ? `${cite.source} · ${host}` : cite.source;
+  }
+
   if (cite.time_label) return `${cite.source} · ${cite.time_label}`;
 
   if (cite.row !== null && cite.row !== undefined) {
@@ -34,8 +40,25 @@ export function linkedHint(cite, t) {
   return `↳ ${t("linkedWith")} [${cite.linked_to}]`;
 }
 
+/** The site a web citation is on, without "www.", or "" for no usable URL. */
+export function webHost(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    if (protocol !== "http:" && protocol !== "https:") return "";
+    return hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+/** Whether a citation is a web page that can be opened, by an http(s) link only. */
+export function isWebLink(cite) {
+  return cite.kind === "web" && webHost(cite.url) !== "";
+}
+
 /** The tooltip on that link: what clicking it will do. */
 export function citationTitle(cite, t) {
+  if (cite.kind === "web") return cite.url ?? "";
   if (cite.time_label) return t("openAtMoment");
   if (cite.row !== null && cite.row !== undefined) return t("openAtRow");
   return cite.page_number ? t("openAtPage") : t("openSource");

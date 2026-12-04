@@ -114,4 +114,4 @@ curl -N -X POST localhost:8000/chat/chats/$CHAT/message \
 ## Known limits
 
 - The planner is one more model call before the first token.
-- Web-search grounding has no backend yet: [roadmap](../roadmap/web_search_grounding.md).
+- With web search on, each part also gets its own web pages: [web-search grounding](18_web_search_grounding.md).

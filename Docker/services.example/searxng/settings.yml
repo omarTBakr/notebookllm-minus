@@ -1,0 +1,21 @@
+# SearXNG for "Ground with web search" (WEB_SEARCH_PROVIDER=searxng).
+# Only the app talks to it, over the compose network: no host port, no limiter.
+# The defaults of the image fill in everything not set here.
+use_default_settings: true
+
+general:
+  instance_name: "notebookllm-minus search"
+
+server:
+  # Overridden by SEARXNG_SECRET from the compose file.
+  secret_key: "set-by-SEARXNG_SECRET"
+  limiter: false
+  image_proxy: false
+  public_instance: false
+
+search:
+  safe_search: 1
+  # json is what the app reads; html keeps the UI usable for a manual check.
+  formats:
+    - html
+    - json

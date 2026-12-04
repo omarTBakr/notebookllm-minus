@@ -157,6 +157,17 @@ def test_a_failed_batch_still_answers_every_request(monkeypatch):
     assert stored["t1"]["safe"] is None  # the API applies GUARDRAIL_FAIL_MODE
 
 
+def test_a_judge_on_the_answer_model_asks_for_the_answer_models_window(monkeypatch):
+    """Same model, other num_ctx: Ollama reloads it on every switch between the two."""
+    import application.tasks.jobs.guardrails as jobs
+
+    monkeypatch.setattr(jobs.SETTINGS, "GUARDRAIL_OUTPUT_MODEL", None)
+    assert jobs._num_ctx_for("output") == jobs.SETTINGS.CHAT_NUM_CTX
+
+    monkeypatch.setattr(jobs.SETTINGS, "GUARDRAIL_OUTPUT_MODEL", "local/qwen3:4b")
+    assert jobs._num_ctx_for("output") is None  # its own model keeps its own default
+
+
 # --- celery-batches: N or T, whichever comes first ----------------------------------------
 
 

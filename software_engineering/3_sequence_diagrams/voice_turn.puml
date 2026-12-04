@@ -1,0 +1,71 @@
+@startuml
+!include ../_style.iuml
+title Voice mode — one spoken turn, then barge-in
+autonumber "<b>0"
+
+actor Reader as reader
+participant "Browser\nvoice.js + AudioWorklet" as browser
+participant "WS /chat/chats/{id}/voice\nroutes/chat/voice.py" as route
+participant "VoiceSession" as session
+participant "ChatService.answer_stream\n(spoken=True)" as chat
+participant "Answer model\n(VOICE_CHAT_MODEL)" as llm
+participant "Speech service\nWS /stt, POST /tts" as speech
+database "Messages" as db
+
+reader -> browser : press the microphone
+browser -> route : connect (session cookie, Origin checked)
+route -> route : require_user, enforce_ownership
+route -> speech : open WS /stt?lang=auto
+route --> browser : ready {device}
+browser -> route : config {voices, lang}
+
+loop while the reader talks
+  browser -> route : 16 kHz PCM (binary)
+  route -> speech : PCM
+end
+speech --> route : speech_start, partial…
+route --> browser : speech_start, partial (live words)
+speech --> route : final {text, lang: "ar"}
+route -> session : listen(): final
+session --> browser : user {text, lang}
+session -> chat : answer(text, "ar")
+chat -> db : store the question
+chat -> chat : retrieve, rerank (no planner)\nspoken_style in the system prompt
+
+par text and speech in parallel
+  loop each released delta
+    chat -> llm : stream
+    llm --> chat : delta
+    chat --> session : delta (after the output guard)
+    session --> browser : delta (transcript)
+    session -> session : SentenceBuffer: a sentence is complete?
+  end
+else
+  loop each finished sentence, in order
+    session -> speech : POST /tts {sentence, voice: Arabic pick}
+    speech --> session : PCM chunks
+    session --> browser : audio {sample_rate, text} + PCM frames
+    browser -> reader : play back to back
+  end
+end
+
+== barge-in ==
+reader -> browser : starts talking over the answer
+browser -> route : PCM
+route -> speech : PCM
+speech --> route : speech_start
+route --> browser : speech_start
+browser -> browser : stop playback at once,\ndrop audio until the next sentence header
+session -> session : interrupt(): cancel the turn and its speaker
+chat -> db : store the answer so far (shielded)
+session --> browser : interrupted
+note over browser, session
+  The browser shows a cloud orb over the chat: blue with the mic level while the
+  reader talks, violet with the playback level while the answer is spoken.
+  Writing mode closes this socket and uncovers the chat, where every turn
+  already is; the microphone opens a new session on the same chat.
+  The next final utterance starts a new turn.
+  A question typed in voice mode ({"type": "ask"}) is answered the same way,
+  in the language of its script.
+end note
+@enduml

@@ -1,0 +1,102 @@
+@startuml
+!include ../_style.iuml
+title Speech service (speech/) — Whisper (+ Arabic-dialectal), Silero VAD, tiny-voca, Piper and Kokoro voices
+
+package "speech_service" {
+  class "create_app()" as App <<FastAPI>> {
+    WS /stt?lang=auto|ar|en
+    POST /tts
+    GET /voices
+    GET /health
+    --
+    loads models in the background;
+    re-checks the device every SPEECH_GPU_CHECK_S
+  }
+  class Settings <<dataclass>> {
+    models_dir, device, gpu_min_free_mb
+    cpu_threads, tts_threads
+    partial_interval_s, cpu_partials
+    end_silence_s, max_utterance_s
+    preload_voices, default_ar_voice, default_en_voice
+  }
+  class StreamSession {
+    PREROLL_S = 0.3
+    +feed(pcm)
+    +finish()
+    +close()
+    -_partial(audio)
+    -_work(): finals, in order
+  }
+  interface Transcriber {
+    +device: str
+    +transcribe(audio, lang): Transcript
+  }
+  class WhisperTranscriber {
+    +models: ["base", "arabic-dialectal"?]
+    +refresh(): move to the device the policy picks
+    -_load(device): base (+ Arabic) model, warm-up calls
+    -_run_routed(): base detects the language,\n Arabic -> dialectal model, English -> base
+  }
+  class TinyVocaEngine {
+    +generate(text, sid, speed)
+    -- numbers -> CATT diacritics -> phonemes -> ONNX --
+  }
+  class Transcript <<dataclass>> {
+    text, lang, prob, decode_s, device
+  }
+  interface Vad {
+    +accept(samples)
+    +speech_detected(): bool
+    +pop_segments(): list[(start, samples)]
+    +current(): (start, samples)
+    +flush()
+  }
+  class SileroVad
+  class DevicePolicy {
+    +mode: auto | cpu | cuda
+    +min_free_mb
+    +choose(current): cpu | cuda
+  }
+  class Voices {
+    +defaults: dict[lang, voice id]
+    +preload(spec)
+    +resolve(voice_id, lang): Voice
+    +speak(text, voice, speed): Iterator[Chunk]
+  }
+  class Chunk <<dataclass>> {
+    text, pcm, sample_rate
+  }
+  class "catalog" as Catalog <<module>> {
+    WHISPER_REPO, WHISPER_REVISION
+    VOICES: dict[id, Voice]
+    Bundle(name, kind, model, sha256)
+    TINYVOCA_*, CATT_* (pinned + sha256)
+    ARABIC_WHISPER_* (pinned revisions)
+  }
+  class "models" as Models <<module>> {
+    voice_dir(), vad_model(), whisper_dir()
+    tinyvoca_dir(), arabic_whisper_dir()
+    verify(path, sha256)
+  }
+  class "text" as Text <<module>> {
+    split_sentences(text, max_chars)
+    clean_for_speech(text)
+  }
+}
+
+App --> Settings
+App --> StreamSession : one per /stt socket
+App --> Voices
+StreamSession --> Transcriber
+StreamSession --> Vad
+Transcriber <|.. WhisperTranscriber
+Vad <|.. SileroVad
+WhisperTranscriber --> DevicePolicy
+WhisperTranscriber ..> Transcript
+Voices ..> Chunk
+Voices --> Catalog
+Voices --> Models : download + check
+Voices --> TinyVocaEngine : kind tinyvoca
+Voices --> Text
+WhisperTranscriber ..> Models : whisper_dir()
+@enduml

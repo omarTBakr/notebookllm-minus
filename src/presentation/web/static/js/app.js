@@ -51,11 +51,14 @@ import {
   load as loadSources,
   openAt as openSourceAt,
   saveAnswer as saveAnswerToSources,
+  selectedSources,
 } from "./sources.js";
 import { bindStudio, repaint as repaintStudio } from "./studio.js";
 import { bindFlashcards, repaintFlashcards } from "./flashcards.js";
 import { bindMindMap, repaintMindMap } from "./mindmap.js";
 import { bindQuiz, repaintQuiz } from "./quiz.js";
+import { bindReport, repaintReport } from "./report.js";
+import { bindDataTable, repaintDataTable } from "./datatable.js";
 import { bindTheme } from "./theme.js";
 import {
   bindVisualization,
@@ -64,12 +67,16 @@ import {
 } from "./visualization.js";
 import { bindAutoCopy, copyText } from "./clipboard.js";
 import { bindComingSoon, toast } from "./soon.js";
+import { bindVoice, isVoiceActive, openVoice, paintVoiceAvailability, stopVoice, voiceAsk } from "./voice.js";
 import { rememberNotebook, state, storedLang } from "./state.js";
 import { $ } from "./dom.js";
 
 // --- opening a notebook -------------------------------------------------------
 
 async function openNotebook(chatId) {
+  // A conversation belongs to one notebook: switching ends it.
+  stopVoice();
+
   if (!chatId) {
     state.notebook = null;
     state.sources = [];
@@ -99,6 +106,7 @@ async function openNotebook(chatId) {
 
   paintMeta();
   showFor(state.notebook);
+  paintVoiceAvailability(state.notebook);
 
   // Not awaited: an existing deck, quiz or map appears when it appears, and a
   // notebook that has never generated one answers exists:false anyway. Making
@@ -107,6 +115,8 @@ async function openNotebook(chatId) {
   repaintFlashcards();
   repaintQuiz();
   repaintMindMap();
+  repaintReport();
+  repaintDataTable();
 
   $("question").disabled = false;
   $("btn-send").disabled = false;
@@ -188,6 +198,17 @@ async function send() {
     return;
   }
 
+  // In voice mode a typed question is answered aloud, in the same thread. A
+  // picture or a /memory command still takes the typed path.
+  if (isVoiceActive() && !image && memoryText === null) {
+    if (voiceAsk(text)) {
+      box.value = "";
+      autoGrow(box);
+      paintHero();
+      return;
+    }
+  }
+
   // A `/memory` message gets a confirmation instead of going straight out —
   // the one place this composer asks before sending. Declining leaves the
   // text in the box untouched, same as never having pressed Enter.
@@ -232,8 +253,51 @@ async function send() {
   });
 }
 
+/** After a turn: the title (the first question names the notebook) and the list. */
+async function refreshAfterTurn(chatId) {
+  state.notebook = await api.getNotebook(chatId);
+  paintTitle();
+  await loadList();
+}
+
 function bindComposer() {
   $("btn-send").addEventListener("click", send);
+  bindVoice({
+    toast,
+    chatId: () => state.notebook?.chat_id,
+    // The stage's header: the notebook's name and the sources it answers from.
+    context: () => ({
+      title: state.notebook?.title,
+      sources: selectedSources().length,
+      model: state.notebook?.generation_model,
+    }),
+    onTurnStart: () => {
+      paintSendButton(true);
+      paintHero();
+    },
+    onTurnEnd: () => {
+      paintSendButton(state.streaming);
+      const chatId = state.notebook?.chat_id;
+      if (chatId) refreshAfterTurn(chatId).catch(() => {});
+    },
+    // Writing mode: the whole conversation is in the transcript; carry on typing.
+    onWriting: () => {
+      const transcript = $("transcript");
+      transcript.scrollTop = transcript.scrollHeight;
+      $("question").focus();
+    },
+  });
+
+  // The Studio Audio card opens the same spoken conversation.
+  $("btn-audio")?.addEventListener("click", () => {
+    // Still loading: wait for the notebook rather than claim voice is off.
+    if (!state.notebook) return;
+    if (!state.notebook.voice_available) {
+      toast(t("voiceUnavailable"));
+      return;
+    }
+    openVoice();
+  });
   bindMemorySuggestion();
   bindMemoryButton();
   bindAttachment({ onChange: () => paintSendButton(false) });
@@ -266,6 +330,8 @@ async function main() {
   bindFlashcards();
   bindQuiz();
   bindMindMap();
+  bindReport();
+  bindDataTable();
   bindAutoCopy();
   bindTranscript();
   // Not awaited: it asks the server which tools exist, and nothing on the

@@ -11,6 +11,7 @@ actor "Reranker (llama.cpp)" as tei <<system>>
 actor "Web sources\n(YouTube, sites, Sheets)" as web <<system>>
 actor "Langfuse" as langfuse <<system>>
 actor "Multimodal embedder\n(EmbeddingGemma 2)" as mm <<system>>
+actor "Speech service\n(Whisper, Piper, Kokoro)" as speech <<system>>
 
 rectangle "NotebookLLM⁻" {
   usecase "Sign up / sign in" as UC_auth
@@ -22,6 +23,7 @@ rectangle "NotebookLLM⁻" {
   usecase "Add a link source" as UC_link
   usecase "Select active sources" as UC_select
   usecase "Ask a question" as UC_ask
+  usecase "Talk to the notebook (voice)" as UC_voice
   usecase "Open a citation at its page" as UC_cite
   usecase "Store a /memory fact" as UC_memory
   usecase "Generate quiz / flashcards / mind map" as UC_studio
@@ -41,6 +43,7 @@ reader --> UC_ask_img
 reader --> UC_link
 reader --> UC_select
 reader --> UC_ask
+reader --> UC_voice
 reader --> UC_cite
 reader --> UC_memory
 reader --> UC_studio
@@ -54,6 +57,8 @@ UC_guardcfg <-- operator
 UC_ask --> llm
 UC_ask --> guard
 UC_ask --> tei
+UC_voice ..> UC_ask : <<include>>
+UC_voice --> speech
 UC_upload --> llm
 UC_upload --> mm
 UC_upload_img --> mm

@@ -12,7 +12,8 @@ package "Entry points" {
 package "presentation" {
   class "routes/*\n(base, data, process, nlp, ui, chat/*)" as Routes
   class "dependencies.py" as Deps {
-    +chat_service(request, chat): both clients num_ctx=CHAT_NUM_CTX
+    +chat_service(request, chat, model?, thinking?): both clients num_ctx=CHAT_NUM_CTX
+    +speech(request): SpeechInterface | None
     +guardrails(request, chat)
     +nlp_service(request, chat)
   }
@@ -28,6 +29,7 @@ package "application" {
     class AuthService
     class AccessService
     class ChatService
+    class VoiceSession
     class QueryPlanner <<module>>
     class NLPService
     class ImageIndexService
@@ -53,6 +55,8 @@ package "application" {
     interface LLMEmbeddingInterface
     interface RerankerInterface
     interface ImageEmbeddingInterface
+    interface WebSearchInterface
+    interface SpeechInterface
   }
   package "tasks" {
     class "ingest jobs\n(fetch, process, parse,\npostprocess, assemble, summarise)" as IngestJobs
@@ -115,6 +119,11 @@ SG --> LLMChattingInterface
 ProviderCache --> LLMChattingInterface
 ProviderCache --> LLMEmbeddingInterface
 ProviderCache --> RerankerInterface
+ProviderCache --> WebSearchInterface
+ProviderCache --> SpeechInterface : voice mode (speech service)
+Routes --> VoiceSession : WS /chat/chats/{id}/voice
+VoiceSession --> SpeechInterface : transcript, spoken sentences
+VoiceSession ..> ChatService : spoken answers
 NLPService --> LLMEmbeddingInterface
 NLPService --> VectorRepository
 ChatService --> ImageIndexService : pictures

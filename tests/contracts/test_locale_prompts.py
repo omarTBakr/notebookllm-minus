@@ -26,6 +26,10 @@ GENERATING = {
         "quiz_prompt",
         "mindmap_prompt",
         "mindmap_outline_prompt",
+        "report_prompt",
+        "report_outline_prompt",
+        "datatable_prompt",
+        "datatable_columns_prompt",
     ),
 }
 

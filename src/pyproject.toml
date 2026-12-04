@@ -17,6 +17,10 @@ dependencies = [
     # bindings published on PyPI, no build toolchain or external model needed.
     "pytesseract>=0.3.13",
     "qalam>=0.1.1",
+    # Word and PowerPoint uploads, converted to markdown at upload. epub and
+    # html need nothing new: they are XHTML, read with trafilatura and lxml.
+    "mammoth>=1.8",
+    "python-pptx>=1.0",
 
     # --- web ---
     "fastapi[standard]>=0.140.0",
@@ -26,6 +30,9 @@ dependencies = [
     "jinja2>=3.1",              # FastAPI's Jinja2Templates, for web/templates/
     "httpx>=0.27",              # direct: ModelController / NLPController probes
     "aiofiles>=25.1.0",
+    # Voice mode: the app relays the microphone to the speech service's /stt
+    # WebSocket (application/providers/speech/LocalSpeechProvider.py).
+    "websockets>=14",
     # --- observability ---
     # Metrics are scraped from /metrics; the instrumentator supplies the HTTP
     # RED signals, prometheus-client the app-specific collectors in
@@ -131,7 +138,7 @@ ocr-benchmark = [
 target-version = ["py312"]
 line-length = 120
 extend-exclude = '''
-/(\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.venv|assets|presentation/web/static/js/vendor)/
+/(\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.venv|assets|presentation/web/static/js/vendor|speech_service/tinyvoca)/
 '''
 
 [tool.ruff]
@@ -139,6 +146,7 @@ target-version = "py312"
 line-length = 88
 extend-exclude = [
     "*.ipynb",   # Colab notebooks run top to bottom in a cell, not as modules
+    "speech/speech_service/tinyvoca",  # vendored as published (tiny-voca, CATT)
     ".git",
     ".mypy_cache",
     ".pytest_cache",
@@ -150,6 +158,11 @@ extend-exclude = [
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]
+
+# The speech service (speech/) is this repository's own code too, wherever ruff
+# runs from, so its imports sort the same from the root and from speech/.
+[tool.ruff.lint.isort]
+known-first-party = ["speech_service"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -18,6 +18,7 @@ import { $ } from "./dom.js";
 import { citable, cite, generate, resume, takeOverPanel } from "./artifacts.js";
 import { layoutMindMap, linkPath, mindMapBranches } from "./artifact_items.js";
 import { t } from "./i18n.js";
+import { ARTIFACT_PANELS } from "./studio_panel.js";
 import { toast } from "./soon.js";
 import { state } from "./state.js";
 
@@ -97,7 +98,7 @@ function open() {
 
   if (panel) panel.hidden = false;
 
-  for (const other of ["flashcards", "quiz"]) {
+  for (const other of ARTIFACT_PANELS.filter((id) => id !== KIND)) {
     const el = $(other);
 
     if (el) el.hidden = true;

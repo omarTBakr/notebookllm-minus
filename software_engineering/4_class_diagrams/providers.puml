@@ -10,6 +10,8 @@ class ProviderCache {
   +chatting(model_id, num_ctx, thinking): LLMChattingInterface
   +embedding(model_id, dimensions): LLMEmbeddingInterface
   +reranker(): RerankerInterface
+  +web_search(): WebSearchInterface | None
+  +speech(): SpeechInterface | None
   +aclose_all()
 }
 
@@ -99,4 +101,76 @@ RerankerFactory ..> RerankerInterface : builds
 ProviderCache --> LLMChattingFactory
 ProviderCache --> LLMEmbeddingFactory
 ProviderCache --> RerankerFactory
+
+abstract class WebSearchInterface {
+  +name: str
+  +search(query, max_results, lang): list[WebResult]
+}
+class WebResult <<dataclass>> {
+  +title: str
+  +url: str
+  +content: str
+}
+class SearxngProvider {
+  +base_url
+  ' GET /search?format=json
+}
+class TavilyProvider {
+  +api_key
+  ' POST api.tavily.com/search
+}
+class WebSearchFactory {
+  +create(): WebSearchInterface | None
+}
+WebSearchInterface <|-- SearxngProvider
+WebSearchInterface <|-- TavilyProvider
+WebSearchInterface ..> WebResult
+WebSearchFactory ..> WebSearchInterface : builds (None when off)
+ProviderCache --> WebSearchFactory : web_search()
+
+abstract class SpeechInterface {
+  +name: str
+  +health(): dict
+  +voices(): VoiceCatalog
+  +speak(text, voice, lang, speed): async ctx SpokenAudio
+  +transcribe(lang): async ctx TranscriptStream
+  +transcript_url(lang): str
+}
+abstract class TranscriptStream {
+  +send_audio(pcm: bytes)
+  +set_lang(lang)
+  +end()
+  +events(): AsyncIterator[dict]
+  ' speech_start, partial, final, discarded, error
+}
+class VoiceCatalog <<dataclass>> {
+  +voices: list[Voice]
+  +defaults: dict[lang, voice id]
+}
+class Voice <<dataclass>> {
+  +id: str
+  +lang: str
+  +label: str
+  +description: str
+  +slow_on_cpu: bool
+}
+class SpokenAudio <<dataclass>> {
+  +sample_rate: int
+  +voice: str
+  +chunks: AsyncIterator[bytes]
+}
+class LocalSpeechProvider {
+  +base_url
+  ' the `speech` service: GET /voices, POST /tts, WS /stt
+}
+class SpeechFactory {
+  +create(): SpeechInterface | None
+}
+SpeechInterface <|-- LocalSpeechProvider
+SpeechInterface ..> VoiceCatalog
+VoiceCatalog o-- Voice
+SpeechInterface ..> SpokenAudio
+SpeechInterface ..> TranscriptStream
+SpeechFactory ..> SpeechInterface : builds (None when off)
+ProviderCache --> SpeechFactory : speech()
 @enduml

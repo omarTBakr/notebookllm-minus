@@ -16,7 +16,7 @@ from langchain_community.document_loaders import (  # ty: ignore[unresolved-impo
 )
 from langchain_core.documents import Document  # ty: ignore[unresolved-import]
 
-from shared.enums import FileExtension, PdfLoader, ProcessStatus
+from shared.enums import CONVERTED_EXTENSIONS, FileExtension, PdfLoader, ProcessStatus
 from shared.exceptions import ExtractionError, UnsupportedFileTypeError
 from shared.utils import available_memory_mb, cpu_count
 
@@ -128,7 +128,9 @@ class ProcessService(BaseService):
             # One Document per row, each saying what its values are. See tabular.py
             # for what the stock CSV and Excel loaders did instead.
             return TabularLoader(file_path)
-        elif extension in (FileExtension.TXT, FileExtension.MD):
+        elif extension in (FileExtension.TXT, FileExtension.MD) or extension in CONVERTED_EXTENSIONS:
+            # A converted upload (docx, pptx, epub, html) was stored as the
+            # markdown document_convert.py made of it at upload.
             # A markdown file's structure is exactly what get_splitter's
             # language-aware separators want to see, so it is read as plain
             # text rather than through a loader that would convert it (and

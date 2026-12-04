@@ -15,7 +15,7 @@ class ChatService {
   +reranker: RerankerInterface
   +input_guardrail: InputGuardrail
   +output_guardrail: OutputGuardrail
-  +answer_stream(chat_id, question, lang, history, ...): AsyncIterator[dict]
+  +answer_stream(chat_id, question, lang, history, ..., spoken): AsyncIterator[dict]
   +build_prompt(question, hits, memory_hits, lang, numbers)
   +{static} to_citations(hits, names, pages)
   +{static} number_globally(parts)
@@ -71,7 +71,15 @@ class SourceService {
   +attach(...)
   +select / rename / delete / locate
 }
+class WebSearchService {
+  +hits(query, lang): list[dict]
+  ' search, read the best pages (UrlSourceService), shape as hits
+}
 class AssetIngestService
+class "document_convert" as DocConvert <<module>> {
+  +to_markdown(data, asset_type, filename): str
+  +html_to_markdown(source): str
+}
 class ProcessService
 class TextProcessingService
 class TextCorrectionService
@@ -79,6 +87,12 @@ class UrlSourceService
 class DataService
 class UserService
 class IdempotencyService
+class AppSettingsService {
+  +guardrails(): {enabled, source}
+  +guardrails_enabled(): bool
+  +set_guardrails(enabled, user_id)
+  -- 5 s per-process cache; unset = GUARDRAILS_ENABLED --
+}
 class ModelService
 class NvidiaModelService
 class OpenRouterModelService
@@ -97,7 +111,34 @@ class "SummaryService" as Summary <<module>> {
 class QuizService
 class FlashcardService
 class MindMapService
+class ReportService {
+  +finalize(): arrange_report(items, ReportOutline)
+}
+class DataTableService {
+  +items_per_batch = 8
+  +finalize(): pivot(items, names, TableColumns)
+}
 class "generate_structured" as SG <<module>>
+
+class VoiceSession {
+  +speech: SpeechInterface
+  +send(frame | pcm)
+  +answer(question, lang): AsyncIterator[dict]
+  +lang / voices / speed / muted
+  +configure(message)
+  +listen(transcript: TranscriptStream)
+  +ask(text, lang)
+  +interrupt()
+  -_run_turn(text, lang)
+  -_speak(sentences, lang)
+}
+class SentenceBuffer {
+  +feed(delta): list[str]
+  +flush(): str
+}
+note right of VoiceSession : one voice conversation\n(routes/chat/voice.py):\nfinal utterance -> turn,\nsentences spoken while\nthe answer streams,\nspeech_start -> interrupt
+VoiceSession *-- SentenceBuffer : per turn
+VoiceSession ..> ChatService : answer() runs\nanswer_stream(spoken=True)
 
 class Settings <<excerpt>> {
   {field} CHAT_NUM_CTX = 16384 (both chat clients)
@@ -129,6 +170,8 @@ ModelService <|-- OpenRouterModelService
 ArtifactService <|-- QuizService
 ArtifactService <|-- FlashcardService
 ArtifactService <|-- MindMapService
+ArtifactService <|-- ReportService
+ArtifactService <|-- DataTableService
 
 ChatService --> QueryPlanner
 QueryPlanner --> QueryPlan
@@ -136,11 +179,19 @@ ChatService --> NLPService
 ChatService --> ImageIndexService : pictures
 ChatService ..> Links : linked partners
 ProcessService ..> Linker : at assemble
+AssetIngestService ..> DocConvert : docx / pptx / epub / html
 ChatService --> MemoryService
+ChatService --> WebSearchService : web_search on
+WebSearchService ..> UrlSourceService : reads pages
 QueryPlanner --> SG
 MemoryService --> SG
 ArtifactService --> SG
 Summary --> SG
 QueryPlan -[hidden]down- Settings
 TextCorrectionService --> SG
+interface AppSettingsRepository {
+  +get(key)
+  +set(key, value, user_id)
+}
+AppSettingsService --> AppSettingsRepository : app_settings
 @enduml

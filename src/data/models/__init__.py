@@ -9,7 +9,11 @@ from .artifact import (
     MindMapOutline,
     QuizQuestion,
     QuizSet,
+    ReportOutline,
+    ReportPointSet,
     SummarySet,
+    TableColumns,
+    TableFactSet,
 )
 from .asset import Asset
 from .conversation import AuthSession, Chat, Message, PersonalUserInfo, Session, User
@@ -89,7 +93,11 @@ __all__ = [
     "Project",
     "QuizQuestion",
     "QuizSet",
+    "ReportOutline",
+    "ReportPointSet",
     "Session",
+    "TableColumns",
+    "TableFactSet",
     "SummarySet",
     "TaskExecution",
     "IngestBatch",

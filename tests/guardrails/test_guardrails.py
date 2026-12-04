@@ -281,3 +281,96 @@ async def test_thinking_passes_straight_through():
     guard = OutputGuardrail(ScriptedDispatcher())
     events = await run(guard_stream(deltas("An answer here.", thinking="hmm"), guard, "q", min_chars=10))
     assert events[0] == {"type": "thinking", "text": "hmm"}
+
+
+# --- the stream guard does not hold the answer back -----------------------------------
+
+
+async def slow_deltas(*texts, gap=0.1):
+    """A model that writes one piece every *gap* seconds."""
+    for text in texts:
+        await asyncio.sleep(gap)
+        yield {"type": "delta", "text": text}
+    yield {"type": "done"}
+
+
+async def timed(stream):
+    """Each event with the time it reached the reader."""
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    return [(loop.time() - started, event) async for event in stream]
+
+
+async def test_a_delta_reaches_the_reader_before_the_model_finishes():
+    guard = OutputGuardrail(ScriptedDispatcher(delay=0.05))
+    source = slow_deltas(*(f"Sentence number {i} is here. " for i in range(6)), gap=0.1)
+
+    # The whole answer is shorter than one full chunk, as most chat answers are.
+    events = await timed(guard_stream(source, guard, "q", min_chars=400, first_chars=10))
+
+    first = next(t for t, e in events if e["type"] == "delta")
+    done = next(t for t, e in events if e["type"] == "done")
+    assert first < done - 0.3  # the first passage did not wait for the end
+
+
+async def test_a_verdict_is_released_while_the_model_is_quiet():
+    # One passage, then the model pauses for a long time before finishing.
+    async def source():
+        yield {"type": "delta", "text": "Short first sentence. "}
+        await asyncio.sleep(0.5)
+        yield {"type": "delta", "text": "Then more."}
+        yield {"type": "done"}
+
+    guard = OutputGuardrail(ScriptedDispatcher(delay=0.05))
+    events = await timed(guard_stream(source(), guard, "q", min_chars=200, first_chars=10))
+
+    first_time, first = next((t, e) for t, e in events if e["type"] == "delta")
+    assert first["text"] == "Short first sentence. "
+    assert first_time < 0.3  # released when its verdict came back, not after the pause
+
+
+async def test_an_answer_shorter_than_the_first_chunk_is_still_released_once():
+    guard = OutputGuardrail(ScriptedDispatcher())
+    events = await run(guard_stream(deltas("Hi."), guard, "q", min_chars=400, first_chars=120))
+    assert [e["text"] for e in events if e["type"] == "delta"] == ["Hi."]
+    assert events[-1] == {"type": "done"}
+
+
+async def test_only_the_first_passage_uses_the_shorter_length():
+    dispatcher = ScriptedDispatcher()
+    guard = OutputGuardrail(dispatcher)
+    text = "Alpha one. Beta two is longer. Gamma three is longer too. Delta."
+
+    await run(guard_stream(deltas(text), guard, "q", min_chars=30, first_chars=5))
+
+    passages = [item["text"] for _, item in dispatcher.items]
+    assert passages[0] == "Alpha one. "
+    assert all(len(p) >= 30 for p in passages[1:-1])
+    assert "".join(passages) == text
+
+
+async def test_the_first_chunk_is_never_longer_than_the_chunk():
+    dispatcher = ScriptedDispatcher()
+    guard = OutputGuardrail(dispatcher)
+    await run(guard_stream(deltas("Alpha one. Beta two. "), guard, "q", min_chars=5, first_chars=500))
+    assert [item["text"] for _, item in dispatcher.items] == ["Alpha one. ", "Beta two. "]
+
+
+async def test_a_flagged_passage_stops_a_slow_model():
+    closed = []
+
+    async def source():
+        try:
+            yield {"type": "delta", "text": "BAD first sentence. "}
+            await asyncio.sleep(5)
+            yield {"type": "delta", "text": "never shown."}
+            yield {"type": "done"}
+        finally:
+            closed.append(True)
+
+    guard = OutputGuardrail(ScriptedDispatcher(unsafe_if("BAD")))
+    events = await asyncio.wait_for(run(guard_stream(source(), guard, "q", min_chars=200, first_chars=10)), 2)
+
+    assert not [e for e in events if e["type"] == "delta"]
+    assert any(e["type"] == "guardrail" for e in events)
+    assert closed == [True]

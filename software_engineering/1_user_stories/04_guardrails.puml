@@ -36,8 +36,18 @@ rectangle "Guardrails" {
     ----
     * Undecidable checks are counted under source="fail_mode" and tagged on the trace.
   ]
+  card US4_5 [
+    **US-4.5  Switch the guardrails off for speed, for everyone**
+    As a //signed-in user//, I want one switch in chat settings,
+    so that I can trade the safety checks for faster answers.
+    ----
+    * The switch is global: every notebook and every user, stored in app_settings.
+    * Until it is used, GUARDRAILS_ENABLED decides; the API says which one is in force.
+    * A change applies from the next question, typed or spoken (other workers within 5 s).
+  ]
 }
 US4_1 -[hidden]down- US4_2
 US4_2 -[hidden]down- US4_3
 US4_3 -[hidden]down- US4_4
+US4_4 -[hidden]down- US4_5
 @enduml

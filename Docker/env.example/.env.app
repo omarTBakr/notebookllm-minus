@@ -9,7 +9,7 @@ APP_VERSION="v2"
 
 # --- Uploads -------------------------------------------------------------------
 # MIME types accepted at upload.
-ALLOWED_TYPES=["application/pdf", "text/plain", "text/markdown", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "image/png", "image/jpeg", "image/webp"]
+ALLOWED_TYPES=["application/pdf", "text/plain", "text/markdown", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/epub+zip", "text/html", "image/png", "image/jpeg", "image/webp"]
 # Largest upload, in bytes (50 MB). nginx caps at 64 MB.
 MAX_FILE_SIZE=10485760
 # Bytes per streaming read while saving an upload.
@@ -115,6 +115,32 @@ GUARDRAIL_TIMEOUT_S=20
 # open: an undecidable check lets the text through; closed: it refuses.
 GUARDRAIL_FAIL_MODE="open"
 GUARDRAIL_OUTPUT_CHUNK_CHARS=400
+# The first passage is shorter, so the reader sees text after one quick check.
+GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS=120
+
+# --- Web search (a notebook's "Ground with web search") ------------------------
+# "" = off | searxng = the `searxng` service, free | tavily = needs TAVILY_API_KEY
+# (the question is sent to Tavily).
+WEB_SEARCH_PROVIDER=searxng
+SEARXNG_URL=http://searxng:8080
+TAVILY_API_KEY=
+WEB_SEARCH_MAX_RESULTS=5
+WEB_SEARCH_FETCH_PAGES=3
+WEB_SEARCH_MAX_CHARS=4000
+WEB_SEARCH_TIMEOUT_S=15
+
+# --- Voice mode (talk to a notebook; the `speech` service, profile `voice`) ----
+# "" = off (no microphone button) | local = the speech service.
+# In Docker: http://speech:8000 (CPU). On the host with the GPU
+# (speech/run-host.sh): http://host.docker.internal:8090.
+SPEECH_PROVIDER=
+SPEECH_URL=http://speech:8000
+SPEECH_TIMEOUT_S=30
+# How long a voice session waits for a speech service still loading its models.
+SPEECH_WARMUP_WAIT_S=90
+# The model for voice turns when the browser picks none (the voice settings' choice wins);
+# empty uses the notebook's.
+VOICE_CHAT_MODEL=
 
 # --- Reranking (the `reranker` service: llama.cpp + bge-reranker-v2-m3 GGUF) --
 RERANKER_ENABLED=true

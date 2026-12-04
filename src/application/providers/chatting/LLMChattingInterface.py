@@ -319,6 +319,14 @@ class LLMChattingInterface(ABC):
             "text": await self._generate_text(messages, max_tokens, temperature),
         }
 
+    async def warm(self) -> None:
+        """Load the model ahead of a question that is about to come. A no-op by default.
+
+        Voice mode calls it when a session opens, so a local model loads while
+        the user says their first sentence rather than after it.
+        """
+        return None
+
     async def aclose(self) -> None:
         """Release the client's connection pool.
 

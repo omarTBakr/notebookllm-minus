@@ -1,7 +1,7 @@
 {# Everything that is a property of one notebook: models, generation knobs,
-   the splitter, and now how a cited passage is highlighted. Opened from the
-   tune icon in the chat panel's own header, not the topbar — that one is
-   Appearance only (settings_modal.html). #}
+   the splitter, how a cited passage is highlighted, and the app-wide
+   guardrails switch. Opened from the tune icon in the chat panel's own
+   header, not the topbar — that one is Appearance only (settings_modal.html). #}
 <div class="modal" id="chat-settings-modal" hidden>
   <div class="modal__backdrop" data-close-modal></div>
 
@@ -55,10 +55,19 @@
         <input type="range" id="max-tokens" min="256" max="8192" step="256" value="4096" disabled>
       </label>
 
-      <label class="field field--row" data-soon="Web grounding">
+      <label class="field field--row" id="web-search-field">
         <input type="checkbox" id="web-search" disabled>
         <span data-i18n="webSearch"></span>
       </label>
+
+
+      <div class="field">
+        <label class="field--row">
+          <input type="checkbox" id="guardrails" disabled>
+          <span data-i18n="guardrailsToggle"></span>
+        </label>
+        <span class="field__hint" data-i18n="guardrailsHint"></span>
+      </div>
 
       <div class="field">
         <span class="field__label" data-i18n="highlightColor"></span>

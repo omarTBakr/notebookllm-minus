@@ -216,6 +216,12 @@ class StructuredOutputError(LLMProviderError):
         self.raw = raw
 
 
+class SpeechUnavailableError(NotebookLLMError):
+    """Voice mode is switched off (SPEECH_PROVIDER), or the speech service is unreachable."""
+
+    status_code = 503
+
+
 class UnsupportedProviderError(InvalidInputError):
     """A factory was asked for a backend it has no implementation for.
 

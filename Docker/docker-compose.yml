@@ -632,6 +632,61 @@ services:
     networks:
       - backend
 
+  # --- web search: SearXNG ---------------------------------------------------
+  #
+  # A self-hosted metasearch engine for a notebook's "Ground with web search"
+  # (WEB_SEARCH_PROVIDER=searxng in env/.env.app). The app queries its JSON API
+  # at http://searxng:8080; no host port. Nothing depends on it: a failed search
+  # answers from the notebook's sources alone. To use Tavily instead, set
+  # WEB_SEARCH_PROVIDER=tavily and TAVILY_API_KEY, and leave this running or not.
+  searxng:
+    image: searxng/searxng:2026.12.1-21ec6283b
+    container_name: searxng
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-local-only-change-me}
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - ./services/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    mem_limit: 512m
+    networks:
+      - backend
+
+  # --- speech: voice mode (profile `voice`) -----------------------------------
+  #
+  # Local speech to text (Whisper large-v3-turbo, int8) and text to speech
+  # (Piper voices for Arabic and English, Kokoro for more English voices), for
+  # talking to a notebook (SPEECH_PROVIDER=local in env/.env.app). Built from
+  # speech/; models download into the volume on first start (~2 GB) and are
+  # checked against the hashes pinned in speech/speech_service/catalog.py.
+  #
+  # CPU only here: Docker Desktop on Linux cannot hand the NVIDIA GPU to a
+  # container. Whisper on the CPU finishes a sentence ~3 s after it is spoken;
+  # on the GPU, ~0.3 s. For the GPU, run speech/run-host.sh on the host (like
+  # Ollama) and set SPEECH_URL=http://host.docker.internal:8090 instead of
+  # starting this service.
+  #
+  #   docker compose --profile voice up -d speech
+  #
+  # About 2.5 GB of RAM with every voice loaded (SPEECH_PRELOAD_VOICES=all);
+  # mem_limit keeps a runaway inside this container.
+  speech:
+    profiles: ["voice"]
+    build:
+      context: ../speech
+      dockerfile: Dockerfile
+    image: notebookllm-minus-speech
+    container_name: speech
+    restart: unless-stopped
+    environment:
+      SPEECH_DEVICE: cpu
+      SPEECH_CPU_THREADS: ${SPEECH_CPU_THREADS:-8}
+    volumes:
+      - speech_models:/models
+    mem_limit: 4g
+    networks:
+      - backend
+
   # --- LLM tracing + prompt versioning: Langfuse (profile `langfuse`) ----------
   #
   # Langfuse v4 self-hosted: web (UI + ingestion API) and worker, on its own
@@ -810,6 +865,7 @@ volumes:
   prometheus:
   grafana:
   reranker_models:
+  speech_models:
   langfuse_postgres:
   langfuse_clickhouse:
   langfuse_clickhouse_logs:

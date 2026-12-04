@@ -34,6 +34,11 @@ const BADGE = (source) => {
   if (source.asset_type === "pdf") return "PDF";
   if (source.asset_type === "xlsx") return "XLSX";
   if (source.asset_type === "image") return "IMG";
+  // Converted to markdown at upload; the type still says what the file was.
+  if (source.asset_type === "docx") return "DOC";
+  if (source.asset_type === "pptx") return "PPT";
+  if (source.asset_type === "epub") return "EPUB";
+  if (source.asset_type === "html" && !source.source_url) return "HTML";
   // A public Google Sheet is fetched as CSV and stored as one; its link is what
   // says where it came from.
   if (source.asset_type === "csv" && /docs\.google\.com\/spreadsheets/.test(source.source_url ?? ""))
@@ -51,7 +56,14 @@ const BADGE_CLASS = {
   XLSX: "source__icon--csv",
   SHEET: "source__icon--sheet",
   IMG: "source__icon--img",
+  DOC: "source__icon--doc",
+  PPT: "source__icon--ppt",
+  EPUB: "source__icon--epub",
+  HTML: "source__icon--web",
 };
+
+/** Types whose stored text is markdown: written as such, or converted at upload. */
+const MARKDOWN_TYPES = new Set(["markdown", "docx", "pptx", "epub", "html"]);
 
 function row(source) {
   const item = document.createElement("div");
@@ -431,7 +443,7 @@ async function preview(source, pageNumber, chunkOrder) {
     }
 
     const color = state.notebook?.highlight_color ?? "#ffff00";
-    const hits = source.asset_type === "markdown"
+    const hits = MARKDOWN_TYPES.has(source.asset_type)
       ? previewMarkdown(text, range)
       : previewText(text, range);
 

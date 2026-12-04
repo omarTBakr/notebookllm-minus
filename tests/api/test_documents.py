@@ -8,7 +8,12 @@ from fastapi import UploadFile
 from openpyxl import Workbook
 
 from presentation.routes.chat.assets import _drain
+from shared.enums import AssetType
 from shared.exceptions import InvalidFileError
+from tests.support.documents import a_docx, a_pptx, an_epub
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
 
 def a_text_file(name="note1.txt", body=b"the quick brown fox " * 40):
@@ -547,3 +552,49 @@ async def test_xlsx_preview_is_readable_rows_and_download_is_the_original(ingest
     assert preview.status_code == 200
     assert "Research · row 2\nName: Ada\nDepartment: Research" in preview.text
     assert download.content == workbook["file"][1]
+
+
+# --- Word, PowerPoint, epub and html ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name, body, content_type, asset_type, expected",
+    [
+        ("report.docx", a_docx(("Heading1", "Findings"), ("", "Sales grew " * 30)), DOCX, AssetType.DOCX, "# Findings"),
+        ("deck.pptx", a_pptx(("Plan", ["Hire " * 30])), PPTX, AssetType.PPTX, "## Slide 1: Plan"),
+        ("book.epub", an_epub(("Opening", "Once upon a time " * 20)), "", AssetType.EPUB, "# Opening"),
+        (
+            "page.html",
+            b"<html><body><h1>Guide</h1><p>" + b"Step by step. " * 30 + b"</p></body></html>",
+            "text/html",
+            AssetType.HTML,
+            "Guide",
+        ),
+    ],
+)
+async def test_a_converted_upload_is_stored_as_markdown_and_chunked(
+    ingest, client, seed, fake_db, name, body, content_type, asset_type, expected
+):
+    response = await ingest("c1", {"file": (name, body, content_type)})
+
+    assert response.status_code in (200, 201, 202), response.text
+    asset = next(a for a in fake_db.assets().items.values() if a.name == name)
+    assert asset.asset_type == asset_type  # the Sources list says what the file was
+    assert expected in asset.file_bytes.decode("utf-8")  # the bytes are markdown
+    assert {c.chunk_metadata.get("source") for c in fake_db.chunks().items} == {name}
+
+
+async def test_the_same_word_file_twice_is_a_duplicate(ingest, client, seed, fake_db):
+    body = a_docx(("", "Same text " * 30))
+    first = await ingest("c1", {"file": ("a.docx", body, DOCX)})
+    assert first.status_code in (200, 201, 202), first.text
+
+    second = await ingest("c1", {"file": ("b.docx", body, DOCX)})
+    assert second.status_code == 409
+
+
+async def test_a_broken_word_file_is_refused_and_stores_nothing(ingest, client, seed, fake_db):
+    before = len(fake_db.assets().items)
+    response = await ingest("c1", {"file": ("broken.docx", b"not a zip", DOCX)})
+    assert 400 <= response.status_code < 500
+    assert len(fake_db.assets().items) == before

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from application.services import SourceService
+from application.services.ingest.document_convert import CONVERTED_TO_MARKDOWN
 from application.services.ingest.tabular import xlsx_preview_text
 from application.services.ingest.TextProcessingService import (
     normalize_text,
@@ -258,7 +259,7 @@ async def locate_chunk(chat_id: str, asset_id: str, chunk_order: int, http_reque
     located = located_from_metadata(metadata) or {}
 
     text_range = None
-    if asset.asset_type in (AssetType.TEXT, AssetType.MARKDOWN):
+    if asset.asset_type in (AssetType.TEXT, AssetType.MARKDOWN) or asset.asset_type in CONVERTED_TO_MARKDOWN:
         start = metadata.get("start_index")
         # `>= 0`, not truthiness: 0 is the first chunk of the document, and
         # enforce_size's rebase (TextProcessingService) marks "could not
@@ -332,7 +333,9 @@ async def attach_document(chat_id: str, file: UploadFile, http_request: Request)
     sources = deps.sources(http_request)
     chat = await sources.get_chat(chat_id)
 
-    deps.uploads(http_request).validate_file(file)
+    uploads = deps.uploads(http_request)
+    uploads.validate_file(file)
+    content_type = uploads.content_type_of(file.filename, file.content_type)
 
     try:
         file_bytes = await _drain(file)
@@ -344,7 +347,7 @@ async def attach_document(chat_id: str, file: UploadFile, http_request: Request)
             sources,
             chat,
             filename=str(file.filename),
-            content_type=file.content_type,
+            content_type=content_type,
             file_bytes=file_bytes,
         )
 

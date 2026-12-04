@@ -3,7 +3,7 @@
 ## What it does
 
 A user has sessions, a session has notebooks, a notebook has sources and a conversation. Sources
-are files (PDF, txt, markdown, CSV, XLSX, pictures) or links (an online PDF, an article, a
+are files (PDF, Word, PowerPoint, epub, HTML, txt, markdown, CSV, XLSX, pictures) or links (an online PDF, an article, a
 YouTube video, a public Google Sheet). The web UI is three panels, Sources, Chat and Studio, in
 English and Arabic.
 
@@ -21,6 +21,23 @@ English and Arabic.
   in either store, so a partial failure leaves a source visibly listed instead of orphan vectors.
 - **Spreadsheets** are read row by row (`services/ingest/tabular.py`): one chunk per row, each
   value labelled with its column, cited as `Sheet1 · row 12`, numbered as in Excel.
+- **Word, PowerPoint, epub and HTML** (`services/ingest/document_convert.py`) are converted to
+  markdown at upload and stored as that markdown, so every later stage reads them like a `.md`
+  file: structure-aware splitting, the markdown preview, and citations that highlight the passage.
+  - Word goes through mammoth, which keeps headings, lists and tables.
+  - A deck becomes one `## Slide n: title` section per slide, with its bullets, tables and
+    speaker notes.
+  - An epub is read chapter by chapter in spine order.
+  - An HTML file goes through trafilatura, as an article link does, or is converted whole when
+    trafilatura finds too little.
+
+  The asset keeps its own type (`docx`, `pptx`, `epub`, `html`), so Sources shows a DOC, PPT,
+  EPUB or HTML badge. The sha256 is taken over the original file, so the same file again is
+  still a `409`. A file that is not what its extension claims, or that has no text, is refused
+  before anything is stored. The conversion runs in a thread, off the event loop.
+- **Upload type.** A browser that does not know a file sends no type, or
+  `application/octet-stream`; this is common for `.epub` on Linux. The type is then taken from
+  the extension. A `; charset=...` parameter on a declared type is ignored.
 - **Per-notebook settings**: models, temperature, output length, chunk size and overlap,
   highlight colour, and which sources are switched off for answers.
 
@@ -89,6 +106,9 @@ with no backend yet are marked *soon*.
 
 ## Known limits
 
-- Private Google Sheets and more formats: [roadmap](../roadmap/private_google_sheets_and_more_formats.md).
+- Private Google Sheets: [roadmap](../roadmap/private_google_sheets_and_more_formats.md).
+- A converted file's download is the markdown that was stored, not the original `.docx`, `.pptx`
+  or `.epub`.
+- Pictures inside Word, PowerPoint and epub files are dropped.
 - Copy, share and sort in the UI: [roadmap](../roadmap/ui_copy_share_apps_sort.md).
-- Web-search grounding is stored per notebook and shown as *soon*: [roadmap](../roadmap/web_search_grounding.md).
+- Web-search grounding: [18](18_web_search_grounding.md). The Sources panel's "Search the web for new sources" box is still *soon*.

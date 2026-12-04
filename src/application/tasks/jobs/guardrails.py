@@ -49,6 +49,19 @@ def _model_for(stage: str) -> str | None:
     return SETTINGS.GUARDRAIL_INPUT_MODEL if stage == "input" else SETTINGS.GUARDRAIL_OUTPUT_MODEL
 
 
+def _num_ctx_for(stage: str) -> int | None:
+    """The guard client's context window: the answer model's, when it is the answer model.
+
+    With no GUARDRAIL_*_MODEL the judge is the answer model. On Ollama a
+    request for the same model with a different num_ctx unloads and reloads
+    it, so a judge at Ollama's default 4096 next to answers at CHAT_NUM_CTX
+    reloaded the model on every switch, and each verdict waited for a reload
+    on top of the answer it was judging (seen 2026-12-01). A separate guard
+    model keeps its own default.
+    """
+    return SETTINGS.CHAT_NUM_CTX if not _model_for(stage) else None
+
+
 async def _judge(stage: str, items: list[dict]) -> list[Verdict]:
     """One guard-model call for the batch, on a client built for this run.
 
@@ -58,7 +71,7 @@ async def _judge(stage: str, items: list[dict]) -> list[Verdict]:
     """
     providers = ProviderCache(SETTINGS)
     try:
-        client = providers.chatting(_model_for(stage), thinking=False)
+        client = providers.chatting(_model_for(stage), num_ctx=_num_ctx_for(stage), thinking=False)
         return await judge_batch(client, stage, items, default_lang=SETTINGS.DEFAULT_LANG)
     finally:
         await providers.aclose_all()

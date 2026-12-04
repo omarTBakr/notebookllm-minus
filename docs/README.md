@@ -27,12 +27,14 @@ Where the detail lives:
 | 9 | Reranking | [09_reranking](features/09_reranking.md) | |
 | 10 | Guardrails | [10_guardrails](features/10_guardrails.md) | [micro-batching](../software_engineering/3_sequence_diagrams/guardrail_microbatch.png) |
 | 11 | Memory | [11_memory](features/11_memory.md) | [/memory](../software_engineering/3_sequence_diagrams/memory.png) |
-| 12 | Studio: mind map, flashcards, quiz | [12_studio](features/12_studio.md) | [generation](../software_engineering/3_sequence_diagrams/studio_generation.png) |
+| 12 | Studio: mind map, flashcards, quiz, report, data table | [12_studio](features/12_studio.md) | [generation](../software_engineering/3_sequence_diagrams/studio_generation.png) |
 | 13 | Observability, errors and logging | [13_observability](features/13_observability.md) | [tracing](../software_engineering/3_sequence_diagrams/langfuse_tracing.png) |
 | 14 | Multimodal retrieval: pictures as sources | [14_multimodal_retrieval](features/14_multimodal_retrieval.md) | [ingest](../software_engineering/3_sequence_diagrams/image_ingest.png), [answer](../software_engineering/3_sequence_diagrams/image_query_answer.png) |
 | 15 | Deployment | [15_deployment](features/15_deployment.md) | |
 | 16 | Tests and code quality | [16_tests_and_code_quality](features/16_tests_and_code_quality.md) | |
 | 17 | Evaluation (Ragas) and load testing (Locust) | [17_evaluation_and_load_testing](features/17_evaluation_and_load_testing.md) | [evaluation and load](../software_engineering/3_sequence_diagrams/evaluation_and_load.png) |
+| 18 | Web-search grounding (SearXNG or Tavily) | [18_web_search_grounding](features/18_web_search_grounding.md) | [agentic answer path](../software_engineering/3_sequence_diagrams/chat_agentic_rag.png) |
+| 19 | Voice conversation in the chat: local speech to text and voices (Arabic, English), barge-in | [19_voice_conversation](features/19_voice_conversation.md) | [a spoken turn](../software_engineering/3_sequence_diagrams/voice_turn.png), [speech streaming](../software_engineering/3_sequence_diagrams/speech_streaming.png), [speech service](../software_engineering/4_class_diagrams/speech_service.png) |
 
 Every feature page has the same sections: **What it does**, **How it works**, **Settings**,
 **API**, **Data**, **Tests**, **Diagrams**, **Known limits**. A section is left out when it would

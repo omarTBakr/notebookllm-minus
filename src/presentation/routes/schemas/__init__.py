@@ -1,6 +1,7 @@
 from .auth_request import ChangePasswordRequest, LoginRequest, SignupRequest
 from .chat_request import (
     AddLinkRequest,
+    AppSettingsRequest,
     ChatSettingsRequest,
     CreateChatRequest,
     CreateSessionRequest,
@@ -21,6 +22,7 @@ __all__ = [
     "ProcessRequest",
     "PushRequest",
     "SearchRequest",
+    "AppSettingsRequest",
     "ChatSettingsRequest",
     "CreateChatRequest",
     "CreateSessionRequest",

@@ -12,6 +12,7 @@ import { $ } from "./dom.js";
 import { citable, cite, generate, resume, takeOverPanel } from "./artifacts.js";
 import { clampIndex, score as scoreAnswers } from "./artifact_items.js";
 import { t } from "./i18n.js";
+import { ARTIFACT_PANELS } from "./studio_panel.js";
 import { toast } from "./soon.js";
 
 const KIND = "quiz";
@@ -78,7 +79,7 @@ function open() {
 
   // The other one closes: the panel holds one at a time now that either fills
   // it, and leaving both open would stack them.
-  for (const other of ["flashcards", "mindmap"]) {
+  for (const other of ARTIFACT_PANELS.filter((id) => id !== KIND)) {
     const el = $(other);
 
     if (el) el.hidden = true;

@@ -1,3 +1,4 @@
+from .app_settings_repository import AppSettingsRepository
 from .artifact_repository import ArtifactRepository
 from .asset_repository import AssetRepository
 from .auth_session_repository import AuthSessionRepository
@@ -14,6 +15,7 @@ from .user_repository import UserRepository
 from .vector_repository import VectorRepository
 
 __all__ = [
+    "AppSettingsRepository",
     "ArtifactRepository",
     "AuthSessionRepository",
     "AssetRepository",

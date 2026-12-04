@@ -16,10 +16,12 @@ without the chunk reference there would be no way to check a claim against the
 document or to open the page it came from.
 """
 
+from .datatable import TableColumn, TableColumns, TableFact, TableFactSet
 from .flashcard import Flashcard, FlashcardSet
 from .mindmap import MindMapBranch, MindMapNode, MindMapNodeSet, MindMapOutline
 from .quiz import QuizQuestion, QuizSet
 from .record import Artifact
+from .report import ReportOutline, ReportPoint, ReportPointSet, ReportSection
 from .summary import ChunkSummary, SummarySet
 
 __all__ = [
@@ -33,5 +35,13 @@ __all__ = [
     "MindMapOutline",
     "QuizQuestion",
     "QuizSet",
+    "ReportOutline",
+    "ReportPoint",
+    "ReportPointSet",
+    "ReportSection",
     "SummarySet",
+    "TableColumn",
+    "TableColumns",
+    "TableFact",
+    "TableFactSet",
 ]

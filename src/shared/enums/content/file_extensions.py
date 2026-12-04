@@ -7,6 +7,18 @@ class FileExtension(str, Enum):
     XLSX = ".xlsx"
     MD = ".md"
     CSV = ".csv"
+    # Converted to markdown at upload (document_convert.py), then read as text.
+    DOCX = ".docx"
+    PPTX = ".pptx"
+    EPUB = ".epub"
+    HTML = ".html"
+    HTM = ".htm"
+
+
+#: Extensions whose stored bytes are markdown converted at upload.
+CONVERTED_EXTENSIONS = frozenset(
+    {FileExtension.DOCX, FileExtension.PPTX, FileExtension.EPUB, FileExtension.HTML, FileExtension.HTM}
+)
 
 
 class PdfLoader(str, Enum):

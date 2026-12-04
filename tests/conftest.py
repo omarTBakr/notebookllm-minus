@@ -29,7 +29,7 @@ RAISE_APP_EXCEPTIONS = os.environ.get("TEST_RAISE") == "1"
 _ENV = {
     "APPLICATION_NAME": "notebookllm-minus-test",
     "APP_VERSION": "0.0.0-test",
-    "ALLOWED_TYPES": '["application/pdf", "text/plain", "text/markdown", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]',
+    "ALLOWED_TYPES": '["application/pdf", "text/plain", "text/markdown", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/epub+zip", "text/html"]',
     "MAX_FILE_CHUNK_SIZE": "512000",
     "MAX_FILE_SIZE": "10485760",
     "GENERATION_BACKEND": "ollama",

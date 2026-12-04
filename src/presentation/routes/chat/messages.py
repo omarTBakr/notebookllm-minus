@@ -135,7 +135,12 @@ async def send_message(chat_id: str, request: MessageRequest, http_request: Requ
 
     await service.name_chat_from_question(chat, history, request.text or stored_text)
 
-    controller = deps.chat_service(http_request, chat, vision=await deps.model_has_vision(chat))
+    controller = deps.chat_service(
+        http_request,
+        chat,
+        vision=await deps.model_has_vision(chat),
+        guardrails_on=await deps.guardrails_enabled(http_request),
+    )
     top_k = request.top_k or settings.RETRIEVAL_TOP_K
 
     source_names = await service.source_names(chat_id)
@@ -178,6 +183,7 @@ async def send_message(chat_id: str, request: MessageRequest, http_request: Requ
                 image_caption=picture_caption,
                 image_lookup=service.image_lookup() if settings.MULTIMODAL_ENABLED else None,
                 link_lookup=(service.link_lookup() if settings.MULTIMODAL_ENABLED and settings.LINKS_ENABLED else None),
+                web_search=bool(getattr(chat, "web_search", False)),
             ):
                 if event["type"] == "meta":
                     citations = event["citations"]

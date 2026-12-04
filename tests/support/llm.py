@@ -88,6 +88,16 @@ class FakeProviderCache:
         self.asked_for.append(("reranker",))
         return getattr(self, "_reranker", None) or NoopReranker()
 
+    def web_search(self):
+        """None, like the real cache with WEB_SEARCH_PROVIDER unset, unless a test sets one."""
+        self.asked_for.append(("web_search",))
+        return getattr(self, "_web_search", None)
+
+    def speech(self):
+        """None, like the real cache with SPEECH_PROVIDER unset, unless a test sets one."""
+        self.asked_for.append(("speech",))
+        return getattr(self, "_speech", None)
+
     def image_embedding(self):
         """None, like the real cache with MULTIMODAL_ENABLED off, unless a test sets one."""
         self.asked_for.append(("image_embedding",))

@@ -28,6 +28,7 @@ from ..core.BaseService import BaseService
 from ..memory.MemoryService import MemoryService
 from .NLPService import NLPService
 from .QueryPlanner import QueryPlan, fallback_plan, plan_query, search_queries
+from .web import WebSearchService
 
 
 class ChatService(BaseService):
@@ -49,6 +50,7 @@ class ChatService(BaseService):
         output_guardrail: OutputGuardrail | None = None,
         image_index=None,
         vision: bool = False,
+        web_search: WebSearchService | None = None,
     ) -> None:
 
         super().__init__()
@@ -66,9 +68,7 @@ class ChatService(BaseService):
         # model asked for JSON leaves `content` empty and puts everything in
         # `reasoning_content`, which fails validation on every retry; and a
         # sub-answer gains nothing from a scratchpad nobody sees but latency.
-        # Only a hosted (OpenAI-compatible) model honours that; a local Ollama
-        # reasoning model thinks anyway (see GENERATION_THINKING), which is why
-        # AGENTIC_SUBANSWER_MAX_TOKENS leaves room for thinking.
+        # Ollama models honour it too (think=false; see GENERATION_THINKING).
         # None falls back to generation_client, which suits a test;
         # dependencies.chat_service always supplies a dedicated one.
         self.planner_client = planner_client or generation_client
@@ -83,6 +83,9 @@ class ChatService(BaseService):
         # Whether the answering model can look at pictures. Without vision an
         # image hit still reaches it, as its caption.
         self.vision = vision
+        # None when WEB_SEARCH_PROVIDER is off: a notebook's web setting then
+        # changes nothing.
+        self.web_search = web_search
 
     # --- groundedness ---------------------------------------------------------
 
@@ -257,6 +260,22 @@ class ChatService(BaseService):
 
         for number, hit in enumerate(hits, start=1):
             metadata = hit.get("metadata") or {}
+
+            if metadata.get("kind") == "web":
+                # A web page: nothing to open in the viewer, a link instead.
+                citations.append(
+                    {
+                        "num": number,
+                        "source": metadata.get("title") or metadata.get("url") or "web",
+                        "url": metadata.get("url"),
+                        "asset_id": None,
+                        "chunk_order": None,
+                        "kind": "web",
+                        "linked_to": None,
+                    }
+                )
+                continue
+
             asset_id = metadata.get("asset_id")
             chunk_order = metadata.get("chunk_order")
             located = pages.get((asset_id, chunk_order)) or {}
@@ -452,8 +471,20 @@ class ChatService(BaseService):
         image_caption: str | None = None,
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None = None,
         link_lookup: Callable[[list[dict]], Awaitable[list[dict]]] | None = None,
+        web_search: bool = False,
+        spoken: bool = False,
     ) -> AsyncIterator[dict]:
         """Yield the answer as a sequence of events.
+
+        *spoken* is a voice turn (presentation/routes/chat/voice.py): the
+        answer is read aloud as it streams, so it skips the planner (one
+        grounded pass, no ``step`` events) and asks for a few short sentences
+        of plain prose (chat.spoken_style).
+
+        *web_search* is the notebook's "Ground with web search" setting. With
+        a backend configured, web pages join the passages (after the
+        notebook's own, numbered and cited the same way, see rag/web.py), and
+        a notebook with no sources of its own can answer from the web alone.
 
         *image* is a picture the user attached, as ``(bytes, mime)``, and
         *image_caption* its caption. The caption joins the question for
@@ -522,15 +553,18 @@ class ChatService(BaseService):
         # switched off, so there is nothing to retrieve and the answer should
         # be ungrounded rather than searching all of them.
         grounded = asset_ids != [] and await self.is_grounded(chat_id)
+        use_web = web_search and self.web_search is not None
 
         plan: QueryPlan | None = None
-        if grounded:
-            plan = await self._plan(searched, lang, history)
+        if grounded or use_web:
+            # A voice turn waits on its first sentence: the planning call and
+            # the complex path's sub-answers would each add a model call.
+            plan = fallback_plan(searched) if spoken else await self._plan(searched, lang, history)
             # A picture to look up is never small talk, whatever the words were.
             if plan.intent == "chitchat" and image is None:
-                grounded = False
+                grounded = use_web = False
 
-        if grounded and plan.is_complex:
+        if (grounded or use_web) and plan.is_complex:
             async for event in self._answer_complex(
                 chat_id=chat_id,
                 question=question,
@@ -547,6 +581,8 @@ class ChatService(BaseService):
                 image=image,
                 image_lookup=image_lookup,
                 link_lookup=link_lookup,
+                notebook=grounded,
+                use_web=use_web,
             ):
                 yield event
             return
@@ -554,7 +590,15 @@ class ChatService(BaseService):
         if grounded:
             hits = await self._retrieve(chat_id, plan, searched, top_k, asset_ids, image, link_lookup)
 
+        if use_web:
+            # After the notebook's own passages: the web adds to them and
+            # never pushes one out.
+            planned = plan is not None and plan.intent != "chitchat"
+            hits = hits + await self._web_hits(plan.standalone_query if planned else searched, lang)
+
         system_prompt, user_prompt = self.build_prompt(question, hits, memory_hits, lang)
+        if spoken:
+            system_prompt += "\n\n" + parser.get("chat", "spoken_style")
 
         pictures, labels = await self._pictures(parser, hits, None, image, image_lookup)
         if labels:
@@ -586,6 +630,20 @@ class ChatService(BaseService):
             searched, system_prompt, user_prompt, history, max_tokens, temperature, images=pictures
         ):
             yield event
+
+    async def _web_hits(self, query: str, lang: str) -> list[dict]:
+        """Web passages for *query*, or none when the search fails. Never raises."""
+        if self.web_search is None or not query:
+            return []
+        try:
+            with tracing.observation("web_search", as_type="retriever", input={"query": query}) as span:
+                hits = await self.web_search.hits(query, lang)
+                span.update(output=[(hit.get("metadata") or {}).get("url") for hit in hits])
+        except Exception as exc:  # noqa: BLE001 - the answer goes on without the web
+            self.logger.warning("Web search failed; answering without it: %s", exc)
+            return []
+        self.logger.info("Web search for %r found %d page(s)", query[:80], len(hits))
+        return hits
 
     async def _refusal(self, searched: str) -> dict | None:
         """The ``guardrail`` event for a question the input guard flags, or None to go on."""
@@ -728,7 +786,11 @@ class ChatService(BaseService):
             return
 
         async for event in guard_stream(
-            events, self.output_guardrail, question, self.settings.GUARDRAIL_OUTPUT_CHUNK_CHARS
+            events,
+            self.output_guardrail,
+            question,
+            self.settings.GUARDRAIL_OUTPUT_CHUNK_CHARS,
+            self.settings.GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS,
         ):
             yield event
 
@@ -810,8 +872,13 @@ class ChatService(BaseService):
         image: tuple[bytes, str] | None = None,
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None = None,
         link_lookup: Callable[[list[dict]], Awaitable[list[dict]]] | None = None,
+        notebook: bool = True,
+        use_web: bool = False,
     ) -> AsyncIterator[dict]:
         """Answer each part on its own, then write one answer from the parts.
+
+        *notebook* searches the notebook's sources, *use_web* the web; each
+        part gets its own web search, appended after its own passages.
 
         1. Every sub-query is retrieved and reranked against itself, in
            parallel. Each part keeps its own top_k, so one part's strong hits
@@ -831,17 +898,25 @@ class ChatService(BaseService):
         yield {"type": "step", "phase": "plan", "intent": plan.intent, "sub_queries": queries}
 
         _search_started = perf_counter()
+
+        async def nothing() -> list[dict]:
+            return []
+
         parts = await asyncio.gather(
             *(
-                self._search_and_rerank(
-                    chat_id,
-                    # The part's query, and the user's own words when the
-                    # planner translated the part (see search_queries).
-                    search_queries([query], question),
-                    query,
-                    top_k,
-                    asset_ids,
-                    image_query=image[0] if image else None,
+                (
+                    self._search_and_rerank(
+                        chat_id,
+                        # The part's query, and the user's own words when the
+                        # planner translated the part (see search_queries).
+                        search_queries([query], question),
+                        query,
+                        top_k,
+                        asset_ids,
+                        image_query=image[0] if image else None,
+                    )
+                    if notebook
+                    else nothing()
                 )
                 for query in queries
             )
@@ -849,6 +924,9 @@ class ChatService(BaseService):
         # Each part brings its own partners, so a sub-answer sees the figure
         # its passages refer to.
         parts = list(await asyncio.gather(*(self._with_partners(part, link_lookup) for part in parts)))
+        if use_web:
+            web_parts = await asyncio.gather(*(self._web_hits(query, lang) for query in queries))
+            parts = [part + web for part, web in zip(parts, web_parts)]
         RETRIEVAL_SECONDS.observe(perf_counter() - _search_started)
 
         union, numbers = self.number_globally(parts)

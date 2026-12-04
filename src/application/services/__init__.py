@@ -19,7 +19,7 @@ one flat directory.
 
 from .account import AccessService, AuthService, UserService
 from .conversation import ConversationService, FetchQueue, MessageService, SourceService
-from .core import BaseService, IdempotencyService
+from .core import AppSettingsService, BaseService, IdempotencyService
 from .ingest import (
     AssetIngestService,
     DataService,
@@ -41,20 +41,24 @@ from .studio import (
     ITEMS_PER_BATCH,
     SUMMARY_BATCH,
     ArtifactService,
+    DataTableService,
     FlashcardService,
     MindMapService,
     QuizService,
+    ReportService,
     StudioService,
     summarise_chunks,
 )
 
 __all__ = [
+    "AppSettingsService",
     "ArtifactService",
     "AssetIngestService",
     "BaseService",
     "ChatService",
     "ConversationService",
     "DataService",
+    "DataTableService",
     "FetchQueue",
     "FlashcardService",
     "ITEMS_PER_BATCH",
@@ -68,6 +72,7 @@ __all__ = [
     "NvidiaModelService",
     "OpenRouterModelService",
     "ProcessService",
+    "ReportService",
     "SUMMARY_BATCH",
     "TextCorrectionService",
     "QuizService",

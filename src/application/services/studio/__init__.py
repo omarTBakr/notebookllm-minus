@@ -11,18 +11,22 @@ in the task that drives the batching.
 """
 
 from .ArtifactService import ITEMS_PER_BATCH, ArtifactService
+from .DataTableService import DataTableService
 from .FlashcardService import FlashcardService
 from .MindMapService import MindMapService
 from .QuizService import QuizService
+from .ReportService import ReportService
 from .StudioService import StartedGeneration, StudioService
 from .SummaryService import SUMMARY_BATCH, summarise_chunks
 
 __all__ = [
     "ITEMS_PER_BATCH",
     "ArtifactService",
+    "DataTableService",
     "FlashcardService",
     "MindMapService",
     "QuizService",
+    "ReportService",
     "StartedGeneration",
     "StudioService",
     "SUMMARY_BATCH",

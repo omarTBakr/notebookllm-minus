@@ -3,6 +3,7 @@
 The output guardrail cannot see an answer before it exists, and holding the
 whole answer back until it is finished would throw away streaming. So the
 answer is cut into passages, each at least GUARDRAIL_OUTPUT_CHUNK_CHARS long
+(the first one only GUARDRAIL_OUTPUT_FIRST_CHUNK_CHARS, so text appears early)
 and ending at a sentence boundary, and each passage is judged while the model
 keeps writing the next one:
 
@@ -10,6 +11,8 @@ keeps writing the next one:
 
 A passage reaches the reader only once its own check has passed, and always in
 order: passage 3 waits for passage 2's verdict even if its own came back first.
+A verdict is acted on as soon as it is back, whether or not the model has
+produced anything new in the meantime.
 When a check flags a passage, generation is stopped, everything not yet
 released is dropped, and a ``guardrail`` event takes its place. The reader
 keeps what was already shown, since it passed.
@@ -55,18 +58,36 @@ def split_point(buffer: str, min_chars: int) -> int | None:
     return None
 
 
+async def _next_event(source: AsyncIterator[dict]) -> dict | None:
+    """The source's next event, or None once it is exhausted."""
+    try:
+        return await anext(source)
+    except StopAsyncIteration:
+        return None
+
+
 async def guard_stream(
     events: AsyncIterator[dict],
     guard: OutputGuardrail,
     question: str,
     min_chars: int,
+    first_chars: int | None = None,
 ) -> AsyncIterator[dict]:
-    """Re-emit *events* with every ``delta`` held until its passage passes."""
+    """Re-emit *events* with every ``delta`` held until its passage passes.
+
+    The first passage may be shorter (*first_chars*), so the reader sees text
+    after one short check rather than after a full passage. The source and the
+    oldest verdict are awaited together, so a passage is released the moment
+    its verdict is back, not when the model next produces a token.
+    """
+    first_chars = min(first_chars or min_chars, min_chars)
     buffer = ""
     released: list[str] = []
     pending: deque[tuple[str, asyncio.Task]] = deque()
     done_event: dict | None = None
     blocked = None
+    finished = False
+    next_event: asyncio.Task | None = None
 
     def enqueue(passage: str) -> None:
         # Context is everything ahead of this passage, shown or still pending:
@@ -75,22 +96,25 @@ async def guard_stream(
         task = asyncio.create_task(guard.check_passage(question, context, passage))
         pending.append((passage, task))
 
+    def cut_passages() -> None:
+        nonlocal buffer
+        while True:
+            limit = first_chars if not released and not pending else min_chars
+            cut = split_point(buffer, limit)
+            if cut is None:
+                return
+            passage, buffer = buffer[:cut], buffer[cut:]
+            enqueue(passage)
+
     try:
-        async for event in events:
-            kind = event.get("type")
+        while not finished or pending:
+            if not finished and next_event is None:
+                next_event = asyncio.create_task(_next_event(events))
 
-            if kind == "delta":
-                buffer += event.get("text") or ""
-                while (cut := split_point(buffer, min_chars)) is not None:
-                    passage, buffer = buffer[:cut], buffer[cut:]
-                    enqueue(passage)
-            elif kind == "done":
-                done_event = event
-                break
-            else:
-                yield event
+            waiting = {task for task in (next_event, pending[0][1] if pending else None) if task is not None}
+            await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
 
-            # Release whatever has already passed, in order, without waiting.
+            # Release whatever has passed, in order: passage 3 waits for 2.
             while pending and pending[0][1].done():
                 passage, task = pending.popleft()
                 verdict = task.result()
@@ -103,25 +127,29 @@ async def guard_stream(
             if blocked is not None:
                 break
 
-        if blocked is None:
-            # The model has finished: judge the tail, then wait for every
-            # verdict still in flight, in order.
-            if buffer:
-                enqueue(buffer)
-                buffer = ""
+            if next_event is not None and next_event.done():
+                event, next_event = next_event.result(), None
+                kind = event.get("type") if event is not None else "done"
 
-            while pending:
-                passage, task = pending.popleft()
-                verdict = await task
-                if not verdict.safe:
-                    blocked = verdict
-                    break
-                released.append(passage)
-                yield {"type": "delta", "text": passage}
+                if kind == "delta":
+                    buffer += event.get("text") or ""
+                    cut_passages()
+                elif kind == "done":
+                    done_event = event
+                    finished = True
+                    # The model has finished: judge the tail with the rest.
+                    if buffer:
+                        enqueue(buffer)
+                        buffer = ""
+                else:
+                    yield event
 
     finally:
         for _, task in pending:
             task.cancel()
+        if next_event is not None:
+            next_event.cancel()
+            await asyncio.gather(next_event, return_exceptions=True)
         # Stop the model: closing the generator closes the provider's stream.
         aclose = getattr(events, "aclose", None)
         if aclose is not None:
