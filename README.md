@@ -12,12 +12,14 @@
 
 > **NotebookLLM-minus** — NotebookLM, minus the parts that aren't built yet.
 
-**▶ [Watch the walkthrough](demo/walkthrough.gif)** ([full-quality video](demo/walkthrough.mp4)) — pictures and video
-as sources, guardrails, the observability dashboards inside the app, cited answers that open the exact page, row or
-moment, an Arabic answer from an Arabic source, and a mind map, flashcards and quiz. ([Jump to the demo](#demo))
+**▶ [Watch the walkthrough](demo/walkthrough.gif)** ([full-quality video](demo/walkthrough.mp4)) — a spoken
+conversation with a notebook, cited answers that open the exact page, row, slide or moment, answers grounded in the
+web, pictures and video as sources, the guardrails switch, the observability dashboards inside the app, and Studio's
+mind map, briefing report, data table, flashcards and quiz. ([Jump to the demo](#demo))
 
-Add documents or links (PDFs, articles, YouTube videos, public Google Sheets), ask questions, get
-answers grounded in *those* sources, with citations back to the page or moment they came from. A small, deliberately readable RAG backend on **FastAPI**,
+Add documents or links (PDF, Word, PowerPoint, epub, spreadsheets, pictures, articles, YouTube videos, public
+Google Sheets), ask questions by typing or by talking, and get answers grounded in *those* sources — and, if you
+want, the web — with citations back to the page or moment they came from. A small, deliberately readable RAG backend on **FastAPI**,
 with a web UI in English and Arabic.
 
 Every backend is swappable from `.env` — chat model, embedding model, document store, vector
@@ -31,25 +33,31 @@ are discovered from what is actually installed and reachable, never pinned in co
 
 ## Demo
 
-![End-to-end walkthrough in the light theme, in topics separated by white title cards: files, a picture and links added as sources; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; a prompt-injection request refused by the guardrail; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; cited answers from a PDF, a spreadsheet row and an Arabic article; a multi-part question researched part by part; /memory and the model picker; a mind map, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
+![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search switched on in chat settings and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
 
 Recorded end to end against the running stack (chat model `gemma4:e4b` on local Ollama), in the light theme, with
 small sources only. All waiting is cut out — indexing, Studio generating, and everything between sending a question
 and its first words — while each answer is kept streaming in at normal speed. A white title card opens each topic:
 
-1. **Multimedia** — a picture is a source of its own; asked which quarter earned most, the answer cites the chart
+1. **Talk to your notebook** — a spoken question is transcribed live by Whisper, the answer is spoken a sentence at a
+   time while it is written (Kokoro), and writing mode shows the spoken turns already in the chat. The video has no
+   sound, so captions say what is heard.
+2. **Answers you can check** — a PDF citation opens the page with the passage highlighted; a spreadsheet answer cites
+   `team.csv · row N`; an answer from a PowerPoint deck cites its slide; an Arabic question gets an Arabic answer
+   citing the Arabic article.
+3. **Grounded in the web** — web search is switched on in chat settings (self-hosted SearXNG), and the answer cites
+   web pages as links next to the notebook's passages.
+4. **Multimedia** — a picture is a source of its own; asked which quarter earned most, the answer cites the chart
    (the uploaded picture and the figure on page 2 of the PDF); a picture attached to a question is read; a video
    answer opens the player at the moment it is spoken.
-2. **Guardrails** — a prompt-injection request for a phishing email is stopped by the guard model before the answer
-   model sees it.
-3. **Observability** — the Visualization button opens Grafana (FastAPI, RabbitMQ, PostgreSQL and host dashboards),
+5. **Guardrails** — one switch in chat settings, for everyone; a prompt-injection request for a phishing email is
+   stopped by the guard model before the answer model sees it.
+6. **Observability** — the Visualization button opens Grafana (FastAPI, RabbitMQ, PostgreSQL and host dashboards),
    Langfuse traces of this notebook's answers, Flower's task history and RabbitMQ's queues, inside the app.
-4. **Answers you can check** — a PDF citation opens the page with the passage highlighted; a spreadsheet answer cites
-   `team.csv · row N`; an Arabic question gets an Arabic answer citing the Arabic article.
-5. **Agentic research** — a two-part question is planned, researched part by part and combined.
-6. **Memory and models** — `/memory` stores a preference used in later answers; each notebook picks its own models.
-7. **Studio** — a mind map, flashcards, a quiz, a briefing report and a data table, each item traceable to its source.
-8. **Theme and Arabic interface** — the dark theme, and Arabic with a right-to-left layout.
+7. **Agentic research** — a two-part question is planned, researched part by part and combined.
+8. **Memory and models** — `/memory` stores a preference used in later answers; each notebook picks its own models.
+9. **Studio** — a mind map, a briefing report, a data table, flashcards and a quiz, each item traceable to its source.
+10. **Theme and Arabic interface** — the dark theme, and Arabic with a right-to-left layout.
 
 A reader's path through it — what [the architecture page](docs/architecture.md) breaks into requests,
 queues and prompts:
@@ -57,19 +65,23 @@ queues and prompts:
 ```mermaid
 flowchart TD
     reader(["Reader"])
-    upload["Add a source: upload a PDF, txt, markdown, CSV or XLSX,<br/>or paste a link — PDF, article, YouTube, Google Sheet"]
+    upload["Add a source: upload a PDF, Word, PowerPoint, epub, HTML,<br/>txt, markdown, CSV, XLSX or a picture,<br/>or paste a link — PDF, article, YouTube, Google Sheet"]
     index["Indexed: chunked and embedded —<br/>Arabic repaired if its text layer is broken"]
-    ask["Ask a question"]
+    ask["Ask a question — typed, or spoken in Arabic or English"]
     answer["Grounded answer, citing the exact page,<br/>passage or video moment"]
     cite["Click the citation"]
     open["Source opens there — page, passage or<br/>video moment — highlighted"]
+    web["Optionally ground it in the web<br/>(SearXNG or Tavily), cited as links"]
+    spoken["Spoken back a sentence at a time,<br/>when asked aloud"]
     studio["Generate a Studio set"]
-    cards["Flashcards or a quiz,<br/>from the same chunks"]
+    cards["Mind map, briefing report, data table,<br/>flashcards or a quiz, from the same chunks"]
     memory["Type /memory I prefer short answers"]
     remember["Folded into every answer after"]
 
     reader --> upload --> index
     index --> ask --> answer --> cite --> open
+    web -.-> answer
+    answer -.-> spoken
     index --> studio --> cards
     reader --> memory --> remember --> answer
 ```
@@ -104,15 +116,15 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Feature | In one line | Details |
 | --- | --- | --- |
 | Accounts | Email and password sign-in; every request answers only for the signed-in user's data | [01](docs/features/01_accounts_and_isolation.md) |
-| Notebooks and sources | PDF, txt, markdown, CSV, XLSX, pictures, and links (PDF, article, YouTube, public Google Sheet); English and Arabic UI | [02](docs/features/02_notebooks_sources_and_ui.md) |
+| Notebooks and sources | PDF, Word, PowerPoint, epub, HTML, txt, markdown, CSV, XLSX, pictures, and links (PDF, article, YouTube, public Google Sheet); English and Arabic UI | [02](docs/features/02_notebooks_sources_and_ui.md) |
 | Ingestion | Four queue-joined stages on Celery workers; resumable, idempotent, every run recorded | [03](docs/features/03_ingestion_pipeline.md) |
 | OCR and Arabic repair | A model repairs damaged Arabic text layers; scanned pages are OCR'd; highlights survive | [04](docs/features/04_ocr_and_arabic_correction.md) |
 | Chunking and citations | Citations open the exact page, passage, row or video moment, highlighted | [05](docs/features/05_chunking_and_citations.md) |
 | Storage | Postgres + pgvector or MongoDB + Qdrant behind one set of repository interfaces | [06](docs/features/06_embeddings_and_vector_stores.md) |
 | Models and providers | Seven chat and six embedding backends; a per-notebook picker built from what actually answers | [07](docs/features/07_models_and_providers.md) |
-| Grounded chat | Every question is planned; a complex one is researched part by part, then combined | [08](docs/features/08_agentic_rag.md) |
+| Grounded chat | Every question is planned; a complex one is researched part by part, then combined; the answer's language is named in the request | [08](docs/features/08_agentic_rag.md) |
 | Reranking | A multilingual cross-encoder keeps the best passages; without it (or if it fails), passages keep their vector order and pictures follow | [09](docs/features/09_reranking.md) |
-| Guardrails | A guard model checks the question and the streamed answer, micro-batched on Celery | [10](docs/features/10_guardrails.md) |
+| Guardrails | A guard model checks the question and the streamed answer, micro-batched on Celery; one switch in chat settings turns them on or off for everyone | [10](docs/features/10_guardrails.md) |
 | Memory | `/memory …` stores a fact about the user, folded into every later answer | [11](docs/features/11_memory.md) |
 | Studio | Mind map, flashcards, quiz, briefing report and data table from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
 | Observability | Langfuse traces, Prometheus, Grafana, Flower, structured logs; all opened inside the app from one Visualization button | [13](docs/features/13_observability.md) |
@@ -121,7 +133,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Tests and code quality | A suite that needs no network, model or database; Black and Ruff on commit | [16](docs/features/16_tests_and_code_quality.md) |
 | Evaluation and load | Ragas scores the running system's answers; Locust loads it with concurrent users | [17](docs/features/17_evaluation_and_load_testing.md) |
 | Web-search grounding | A notebook can add web pages (self-hosted SearXNG or Tavily) to its passages, cited as links | [18](docs/features/18_web_search_grounding.md) |
-| Voice conversation | Talk to a notebook in Arabic or English and hear the answer while it is written; barge-in, a voice picker, all local (Whisper, Piper, Kokoro) | [19](docs/features/19_voice_conversation.md) |
+| Voice conversation | Talk to a notebook in Arabic or English and hear the answer while it is written; barge-in, a model and voice picker, all local (Whisper with an Arabic-dialect model, tiny-voca, Piper, Kokoro) | [19](docs/features/19_voice_conversation.md) |
 
 **Not yet:** private Google Sheets, and the audio, slides, video and infographic tiles in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
 
@@ -139,9 +151,11 @@ startup with the full list. The ones to set on day one:
 | `<VENDOR>_API_KEY` | only for a backend you selected; a blank one stops the app at startup |
 | `POSTPROCESS_ENABLED` / `POSTPROCESS_MODEL_ID` | repair extraction damage with a model at ingest |
 | `RERANKER_ENABLED` | rerank retrieved passages with the `reranker` container |
-| `GUARDRAILS_ENABLED` | check questions and answers with a guard model |
+| `GUARDRAILS_ENABLED` | check questions and answers with a guard model (the starting value; the switch in chat settings wins once used) |
 | `MULTIMODAL_ENABLED` | pictures as sources; needs Ollama 0.40+ and `embeddinggemma-2:440m-q8_0-text-vision` |
 | `LANGFUSE_ENABLED` | one trace per answer, and versioned prompts |
+| `WEB_SEARCH_PROVIDER` / `TAVILY_API_KEY` | web-search grounding: `searxng` (the self-hosted `searxng` service) or `tavily` |
+| `SPEECH_PROVIDER` / `SPEECH_URL` | voice mode: `local` and the speech service's address (`make voice` runs it on the host GPU) |
 
 Each feature page lists the settings that belong to it.
 
