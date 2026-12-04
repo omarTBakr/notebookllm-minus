@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 from pathlib import Path
 
 import pymupdf
@@ -143,6 +144,70 @@ def sales_xlsx() -> bytes:
     return buffer.getvalue()
 
 
+def strategy_pptx() -> bytes:
+    """A short deck: Office files are converted to markdown at upload and cited like the rest."""
+    from pptx import Presentation
+
+    deck = Presentation()
+    slides = [
+        ("Northwind strategy", ["Three moves for next year"]),
+        (
+            "Trail Club",
+            [
+                "A loyalty programme for repeat customers, launching in April",
+                "Members get free repairs and early access to new gear",
+                "Target: 12,000 members in the first year",
+            ],
+        ),
+        (
+            "Gear rental",
+            [
+                "Tents and stoves for rent at the Marlow shop from June",
+                "Rented gear is sold off at the end of each season",
+            ],
+        ),
+    ]
+    for title, points in slides:
+        slide = deck.slides.add_slide(deck.slide_layouts[1])
+        slide.shapes.title.text = title
+        body = slide.placeholders[1].text_frame
+        body.text = points[0]
+        for point in points[1:]:
+            body.add_paragraph().text = point
+
+    buffer = io.BytesIO()
+    deck.save(buffer)
+    return buffer.getvalue()
+
+
+def voice_question(speech_url: str) -> bytes:
+    """The spoken question the voice scene plays into Chrome's fake microphone.
+
+    Made by the local speech service (Kokoro), with 2.5 s of silence first so
+    the voice view is listening before the words start. A 16-bit mono WAV,
+    which is what Chrome's --use-file-for-fake-audio-capture reads.
+    """
+    import urllib.request
+    import wave
+
+    request = urllib.request.Request(
+        f"{speech_url}/tts",
+        data=b'{"text": "What is the Trail Club, and when does it launch?", "lang": "en"}',
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        rate = int(response.headers["X-Sample-Rate"])
+        pcm = response.read()
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(b"\x00\x00" * int(rate * 2.5) + pcm)
+    return buffer.getvalue()
+
+
 def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     chart = revenue_chart()
@@ -151,6 +216,14 @@ def main() -> None:
     (ASSETS / "northwind_report.pdf").write_bytes(report_pdf(chart))
     (ASSETS / "team.csv").write_text(team_csv())
     (ASSETS / "sales.xlsx").write_bytes(sales_xlsx())
+    (ASSETS / "strategy.pptx").write_bytes(strategy_pptx())
+
+    # Needs the speech service (make voice); left as it is when unreachable.
+    speech_url = os.environ.get("DEMO_SPEECH_URL", "http://localhost:8090")
+    try:
+        (ASSETS / "voice_question.wav").write_bytes(voice_question(speech_url))
+    except OSError as error:
+        print(f"voice_question.wav not made ({speech_url} unreachable: {error})")
 
     for path in sorted(ASSETS.iterdir()):
         print(f"{path.name:24} {path.stat().st_size:>8} bytes")

@@ -14,7 +14,9 @@ package "presentation" {
   class "dependencies.py" as Deps {
     +chat_service(request, chat, model?, thinking?): both clients num_ctx=CHAT_NUM_CTX
     +speech(request): SpeechInterface | None
-    +guardrails(request, chat)
+    +guardrails(request, chat, enabled)
+    +guardrails_enabled(request): app setting
+    +web_search_provider(request): app setting
     +nlp_service(request, chat)
   }
   class "RequestLoggingMiddleware" as MW
@@ -31,6 +33,10 @@ package "application" {
     class ChatService
     class VoiceSession
     class QueryPlanner <<module>>
+    class "answer_language" as AnswerLanguage <<module>>
+    class WebSearchService
+    class AppSettingsService
+    class "document_convert\n(Word, PowerPoint, epub, HTML)" as Convert <<module>>
     class NLPService
     class ImageIndexService
     class ImageCaptionService
@@ -71,7 +77,7 @@ package "data" {
   class DbFactory
   abstract class DbProvider
   interface VectorRepository
-  class "XRepository interfaces\n(User, Chat, Message, Asset,\nChunk, Artifact, Task, ...)" as Repos
+  class "XRepository interfaces\n(User, Chat, Message, Asset,\nChunk, Artifact, Task, AppSettings, ...)" as Repos
   class "models (Pydantic)" as Models
 }
 
@@ -104,6 +110,12 @@ Deps --> ProviderCache
 Routes --> Web
 
 ChatService --> QueryPlanner
+ChatService --> AnswerLanguage : names the answer's language
+ChatService --> WebSearchService : web search on
+WebSearchService --> WebSearchInterface : SearXNG or Tavily
+Deps --> AppSettingsService : guardrails switch, engine
+AppSettingsService --> DbProvider : app_settings
+SourceService ..> Convert : Office and web files to markdown
 ChatService --> NLPService
 ChatService --> MemoryService
 ChatService --> RerankerInterface

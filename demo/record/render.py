@@ -81,8 +81,11 @@ def run(command: list[str]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--gif-width", type=int, default=960)
-    parser.add_argument("--gif-fps", type=int, default=8)
+    # A five-minute walkthrough at 960 px / 8 fps came to 21 MB; width is what
+    # costs (fps barely does, most frames repeat). 720 px / 4 fps is ~10 MB and
+    # still readable; the MP4 keeps full quality.
+    parser.add_argument("--gif-width", type=int, default=720)
+    parser.add_argument("--gif-fps", type=int, default=4)
     parser.add_argument("--to", type=Path, default=DEMO, help="where walkthrough.mp4 and .gif are written")
     args = parser.parse_args()
 

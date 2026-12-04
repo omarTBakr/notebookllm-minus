@@ -10,7 +10,7 @@ actor "Correction model" as fix <<system>>
 actor "Web sources" as web <<system>>
 
 rectangle "Sources" {
-  usecase "Upload a document\n(PDF, TXT, MD, CSV, XLSX)" as UC_upload
+  usecase "Upload a document\n(PDF, Word, PowerPoint, epub,\nHTML, TXT, MD, CSV, XLSX)" as UC_upload
   usecase "Add a link\n(PDF, article, YouTube, Sheet)" as UC_link
   usecase "Reject a duplicate (409)" as UC_dup
   usecase "Fetch the link" as UC_fetch

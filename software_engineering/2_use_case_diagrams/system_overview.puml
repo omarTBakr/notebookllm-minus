@@ -11,13 +11,14 @@ actor "Reranker (llama.cpp)" as tei <<system>>
 actor "Web sources\n(YouTube, sites, Sheets)" as web <<system>>
 actor "Langfuse" as langfuse <<system>>
 actor "Multimodal embedder\n(EmbeddingGemma 2)" as mm <<system>>
-actor "Speech service\n(Whisper, Piper, Kokoro)" as speech <<system>>
+actor "Speech service\n(Whisper, Piper, Kokoro, tiny-voca)" as speech <<system>>
+actor "Web search\n(SearXNG or Tavily)" as search <<system>>
 
 rectangle "NotebookLLM⁻" {
   usecase "Sign up / sign in" as UC_auth
   usecase "Manage my account" as UC_profile
   usecase "Create / rename a notebook" as UC_notebook
-  usecase "Upload a document" as UC_upload
+  usecase "Upload a document\n(PDF, Word, PowerPoint, epub,\nHTML, text, CSV, XLSX)" as UC_upload
   usecase "Upload a picture" as UC_upload_img
   usecase "Ask with a picture" as UC_ask_img
   usecase "Add a link source" as UC_link
@@ -26,12 +27,14 @@ rectangle "NotebookLLM⁻" {
   usecase "Talk to the notebook (voice)" as UC_voice
   usecase "Open a citation at its page" as UC_cite
   usecase "Store a /memory fact" as UC_memory
-  usecase "Generate quiz / flashcards / mind map" as UC_studio
+  usecase "Generate a mind map, flashcards, quiz,\nbriefing report or data table" as UC_studio
   usecase "Choose models and settings" as UC_settings
   usecase "Trace an answer" as UC_trace
   usecase "Version a prompt" as UC_prompt
   usecase "Monitor workers and metrics" as UC_monitor
   usecase "Configure guardrails" as UC_guardcfg
+  usecase "Ground answers with web search" as UC_websearch
+  usecase "Switch guardrails on or off\nfor everyone" as UC_guardswitch
 }
 
 reader --> UC_auth
@@ -48,6 +51,8 @@ reader --> UC_cite
 reader --> UC_memory
 reader --> UC_studio
 reader --> UC_settings
+reader --> UC_websearch
+reader --> UC_guardswitch
 
 UC_trace <-- operator
 UC_prompt <-- operator
@@ -57,6 +62,8 @@ UC_guardcfg <-- operator
 UC_ask --> llm
 UC_ask --> guard
 UC_ask --> tei
+UC_websearch ..> UC_ask : <<extend>>
+UC_websearch --> search
 UC_voice ..> UC_ask : <<include>>
 UC_voice --> speech
 UC_upload --> llm

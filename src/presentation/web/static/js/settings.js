@@ -10,6 +10,7 @@ import { applyLang, t } from "./i18n.js";
 import { toast } from "./soon.js";
 import { state } from "./state.js";
 import { $ } from "./dom.js";
+import { QUALIFIED, SOURCES, qualifyId, sourceOf } from "./model_ids.js";
 
 let catalogue = null;
 let onLangChange = () => {};
@@ -44,27 +45,12 @@ const status = (message) => { $("settings-status").textContent = message ?? ""; 
 // 8b, 31b, e4b, 137m — a size or variant token, which reads as an acronym.
 const SIZE = /\d/;
 
-/** Mirrors SOURCES in utils/model_ids.py. Order does not matter; being the
- *  single list does — the prefix regex, the name cleaner and the badge all
- *  read from here, so teaching the UI about a new source is one edit. */
-const SOURCES = ["local", "cloud", "nvidia", "openrouter", "anthropic", "google"];
 const enabledProviders = new Map(PICKERS.map((id) => [id, new Set(SOURCES)]));
 
 /** Sources whose discovery call has come back. Empty until the first slice
  *  lands. A model from a source that is still loading is pending, not gone —
  *  the difference between "your provider is slow" and "your model vanished". */
 const loadedSources = new Set();
-const QUALIFIED = new RegExp(`^(?:${SOURCES.join("|")})/`);
-const SOURCE_PREFIX = new RegExp(`^(${SOURCES.join("|")})/`);
-
-/** Which source an id names. Mirrors split_source: no known prefix is local. */
-const sourceOf = (id) => id.match(SOURCE_PREFIX)?.[1] ?? "local";
-
-/** Mirror of split_source in utils/model_ids.py: an id with no known prefix
- *  is local. Chats saved before there was a second host store a bare tag, and
- *  without this they would every one of them read "missing". */
-const qualifyId = (id) => (QUALIFIED.test(id) ? id : `local/${id}`);
-
 /** A readable name from an Ollama tag.
  *
  * "local/nomic-embed-text:latest"      -> "Nomic Embed Text"
