@@ -6,9 +6,22 @@ import shutil
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
-from .catalog import VAD_SHA256, VAD_URL, WHISPER_REPO, WHISPER_REVISION, Bundle
+from .catalog import (
+    ARABIC_WHISPER_DIRNAME,
+    CATT_FILES,
+    CATT_URL,
+    TINYVOCA_FILES,
+    TINYVOCA_REPO,
+    TINYVOCA_REVISION,
+    VAD_SHA256,
+    VAD_URL,
+    WHISPER_REPO,
+    WHISPER_REVISION,
+    Bundle,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,3 +87,36 @@ def whisper_dir(models_dir: Path) -> Path:
     from huggingface_hub import snapshot_download
 
     return Path(snapshot_download(WHISPER_REPO, revision=WHISPER_REVISION, cache_dir=str(models_dir / "whisper")))
+
+
+def tinyvoca_dir(models_dir: Path, bundle: Bundle) -> Path:
+    """tiny-voca's folder (model.onnx, model.json, catt/), downloaded and checked if it is not there yet."""
+    root = models_dir / "voices"
+    folder = root / bundle.name
+    if (folder / "model.onnx").exists() and all((folder / "catt" / name).exists() for name in CATT_FILES):
+        return folder
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root) as scratch:
+        staged = Path(scratch) / bundle.name
+        (staged / "catt").mkdir(parents=True)
+        for path, digest in TINYVOCA_FILES.items():
+            target = staged / Path(path).name
+            _download(f"https://huggingface.co/{TINYVOCA_REPO}/resolve/{TINYVOCA_REVISION}/{path}", target)
+            verify(target, digest)
+        archive = Path(scratch) / "catt.zip"
+        _download(CATT_URL, archive)
+        with zipfile.ZipFile(archive) as zipped:
+            # Only the two files we expect, by name: nothing else leaves the archive.
+            for name, digest in CATT_FILES.items():
+                (staged / "catt" / name).write_bytes(zipped.read(name))
+                verify(staged / "catt" / name, digest)
+        if folder.exists():
+            shutil.rmtree(folder)
+        staged.rename(folder)
+    return folder
+
+
+def arabic_whisper_dir(models_dir: Path) -> Path | None:
+    """The converted Arabic-dialectal Whisper, or None when convert_arabic_whisper.sh has not run."""
+    folder = models_dir / ARABIC_WHISPER_DIRNAME
+    return folder if (folder / "model.bin").exists() else None

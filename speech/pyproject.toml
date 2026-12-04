@@ -1,7 +1,7 @@
 [project]
 name = "notebookllm-minus-speech"
 version = "0.1.0"
-description = "Local speech for voice mode: streaming speech to text (Whisper) and text to speech (Piper, Kokoro)."
+description = "Local speech for voice mode: streaming speech to text (Whisper) and text to speech (tiny-voca, Piper, Kokoro)."
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
@@ -12,6 +12,8 @@ dependencies = [
     # piper-tts itself is GPL-3.0 since 1.3; sherpa-onnx runs the same voices.
     "sherpa-onnx>=1.13,<2",  # 2.0 dropped the espeak frontend Piper voices need
     "sherpa-onnx-core>=1.13,<2",  # its native libraries; the sdist metadata leaves it out of uv.lock
+    # tiny-voca-arabic and its CATT diacritizer. MIT.
+    "onnxruntime>=1.20",
     "huggingface-hub>=0.26",
     "numpy>=1.26",
 ]

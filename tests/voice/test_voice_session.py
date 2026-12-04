@@ -180,3 +180,16 @@ async def test_configure_keeps_only_known_languages_and_clamps_speed():
     session.configure({"lang": "en", "speed": "fast"})
     assert session.lang == "en"
     assert session.speed == 2.0
+
+
+async def test_each_sentence_is_spoken_in_the_voice_of_its_own_script():
+    """An English sentence in an Arabic answer goes to the English voice (tiny-voca cannot say Latin)."""
+    speech, browser = FakeSpeech(), Browser()
+    answer = scripted_answer("هذه الجملة الأولى بالعربية. ", "Based on the notebook, this one is English. ")
+    session = VoiceSession(speech, browser, answer, voices={"ar": "tinyvoca-ar-assistant-f", "en": "piper-en-lessac"})
+    await session.ask("ما هذا؟", "ar")
+    await session.wait()
+    assert speech.spoken == [
+        ("هذه الجملة الأولى بالعربية.", "tinyvoca-ar-assistant-f", "ar"),
+        ("Based on the notebook, this one is English.", "piper-en-lessac", "en"),
+    ]

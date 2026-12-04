@@ -27,7 +27,7 @@ from contextlib import aclosing, suppress
 
 from application.providers.speech import SpeechInterface, TranscriptStream
 
-from .sentences import SentenceBuffer
+from .sentences import SentenceBuffer, script_lang
 
 logger = logging.getLogger(__name__)
 
@@ -154,9 +154,13 @@ class VoiceSession:
         while (sentence := await sentences.get()) is not None:
             if self.muted or failed or not sentence.strip():
                 continue
+            # The voice follows each sentence's script, not the turn's language:
+            # an English sentence in an Arabic answer goes to the English voice
+            # (tiny-voca, the Arabic default, cannot say Latin script at all).
+            spoken = script_lang(sentence)
             try:
                 async with self.speech.speak(
-                    sentence, voice=self.voices.get(lang), lang=lang, speed=self.speed
+                    sentence, voice=self.voices.get(spoken), lang=spoken, speed=self.speed
                 ) as audio:
                     await self.send({"type": "audio", "sample_rate": audio.sample_rate, "text": sentence})
                     odd = b""

@@ -138,7 +138,7 @@ ocr-benchmark = [
 target-version = ["py312"]
 line-length = 120
 extend-exclude = '''
-/(\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.venv|assets|presentation/web/static/js/vendor)/
+/(\.git|\.mypy_cache|\.pytest_cache|\.ruff_cache|\.venv|assets|presentation/web/static/js/vendor|speech_service/tinyvoca)/
 '''
 
 [tool.ruff]
@@ -146,6 +146,7 @@ target-version = "py312"
 line-length = 88
 extend-exclude = [
     "*.ipynb",   # Colab notebooks run top to bottom in a cell, not as modules
+    "speech/speech_service/tinyvoca",  # vendored as published (tiny-voca, CATT)
     ".git",
     ".mypy_cache",
     ".pytest_cache",

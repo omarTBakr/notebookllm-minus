@@ -46,7 +46,7 @@ SPEECH_PORT ?= 8090
 .DEFAULT_GOAL := help
 .PHONY: help install check lint format test test-app test-speech test-frontend \
         build build-app build-speech up up-app down restart-app ps logs health \
-        voice voice-docker voice-docker-down voice-health voice-check nginx-reload uml
+        voice voice-arabic-model voice-docker voice-docker-down voice-health voice-check nginx-reload uml
 
 help: ## list the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -122,6 +122,9 @@ nginx-reload: ## re-read services/nginx/gateway.conf without a restart
 
 voice: ## speech service on the host with the GPU, port 8090 (blocks)
 	SPEECH_MODELS_DIR="$(SPEECH_MODELS_DIR)" SPEECH_PORT=$(SPEECH_PORT) speech/run-host.sh
+
+voice-arabic-model: ## one-time: convert the Arabic-dialectal Whisper into the models folder (~3.2 GB download)
+	SPEECH_MODELS_DIR="$(SPEECH_MODELS_DIR)" speech/convert_arabic_whisper.sh
 
 voice-docker: ## speech service in Docker instead (CPU only, port 8000 inside the network)
 	$(COMPOSE) --profile voice up -d --build speech

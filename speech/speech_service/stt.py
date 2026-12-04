@@ -5,6 +5,12 @@ and ends. While someone talks, the open utterance is re-transcribed every
 SPEECH_PARTIAL_INTERVAL_S for the live transcript ("partial"). When they stop,
 the whole utterance is transcribed once more ("final"). Only Arabic and English
 are answered: if Whisper hears a third language, the likelier of the two is used.
+
+With the Arabic-dialectal Whisper in the models folder, Arabic speech is
+transcribed by it: the base model detects the language (the fine-tune hears
+some English as Arabic), then Arabic goes to the fine-tune and English stays
+on the base model. Measured here on 39 dialect clips: 44% -> 27% word errors;
+MSA read speech 9% -> 12%.
 """
 
 from __future__ import annotations
@@ -52,28 +58,40 @@ class Transcriber(Protocol):
 class WhisperTranscriber:
     """faster-whisper on whichever device the policy picks, moved between them without dropping a call."""
 
-    def __init__(self, model_dir: Path, policy: DevicePolicy, cpu_threads: int) -> None:
+    def __init__(self, model_dir: Path, policy: DevicePolicy, cpu_threads: int, arabic_dir: Path | None = None) -> None:
         self.model_dir = model_dir
+        self.arabic_dir = arabic_dir
         self.policy = policy
         self.cpu_threads = cpu_threads
         self.device: str = "cpu"
+        # (base, arabic or None): swapped together when the device changes.
         self._model = None
         self._swap = threading.Lock()
         self._cuda_failed_at = 0.0
 
-    def _load(self, device: str):
+    @property
+    def models(self) -> list[str]:
+        """Which Whisper models answer: the base one, and the Arabic one when it is loaded."""
+        return ["base"] + (["arabic-dialectal"] if self.arabic_dir is not None else [])
+
+    def _load_one(self, path: Path, device: str, lang: str):
         from faster_whisper import WhisperModel
 
         compute = "int8_float16" if device == "cuda" else "int8"
-        started = time.perf_counter()
         model = WhisperModel(
-            str(self.model_dir), device=device, compute_type=compute, cpu_threads=self.cpu_threads, num_workers=2
+            str(path), device=device, compute_type=compute, cpu_threads=self.cpu_threads, num_workers=2
         )
         # The first call on CUDA pays for loading cuDNN and picking kernels (tens
         # of seconds); pay it here rather than on someone's first sentence.
-        list(model.transcribe(np.zeros(SAMPLE_RATE, dtype=np.float32), language="en", beam_size=1)[0])
-        logger.info("whisper ready on %s in %.1fs", device, time.perf_counter() - started)
+        list(model.transcribe(np.zeros(SAMPLE_RATE, dtype=np.float32), language=lang, beam_size=1)[0])
         return model
+
+    def _load(self, device: str):
+        started = time.perf_counter()
+        base = self._load_one(self.model_dir, device, "en")
+        arabic = self._load_one(self.arabic_dir, device, "ar") if self.arabic_dir is not None else None
+        logger.info("whisper ready on %s in %.1fs (%s)", device, time.perf_counter() - started, ", ".join(self.models))
+        return base, arabic
 
     def refresh(self) -> None:
         """Move to the device the policy wants now. Blocking: call it from a thread."""
@@ -96,9 +114,12 @@ class WhisperTranscriber:
         with self._swap:
             self._model, self.device = model, target
 
-    def _run(self, model, audio: np.ndarray, lang: str | None, device: str) -> Transcript:
+    def _run(self, models, audio: np.ndarray, lang: str | None, device: str) -> Transcript:
         started = time.perf_counter()
         options = dict(beam_size=1, vad_filter=False, condition_on_previous_text=False, without_timestamps=True)
+        model, arabic = models
+        if arabic is not None:
+            return self._run_routed(model, arabic, audio, lang, device, options, started)
         segments, info = model.transcribe(audio, language=lang, **options)
         segments = list(segments)
         detected = info.language
@@ -112,6 +133,24 @@ class WhisperTranscriber:
         if text.lower() in _HALLUCINATIONS:
             text = ""
         return Transcript(text, detected, round(info.language_probability, 3), time.perf_counter() - started, device)
+
+    def _run_routed(self, base, arabic, audio, lang, device, options, started) -> Transcript:
+        """The base model says which language; Arabic is transcribed by the Arabic model."""
+        prob = 1.0
+        if lang is None:
+            detected, prob, all_probs = base.detect_language(audio)
+            if detected not in LANGS:
+                probs = dict(all_probs or [])
+                detected = max(LANGS, key=lambda code: probs.get(code, 0.0))
+        else:
+            detected = lang
+        model = arabic if detected == "ar" else base
+        segments, _ = model.transcribe(audio, language=detected, **options)
+        spoken = [s for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0)]
+        text = " ".join(s.text.strip() for s in spoken).strip()
+        if text.lower() in _HALLUCINATIONS:
+            text = ""
+        return Transcript(text, detected, round(float(prob), 3), time.perf_counter() - started, device)
 
     def transcribe(self, audio: np.ndarray, lang: str | None) -> Transcript:
         with self._swap:

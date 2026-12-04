@@ -119,13 +119,15 @@ this machine's compose project name and ports in `Makefile.local` (gitignored), 
 
 | Role | Model | Why |
 | --- | --- | --- |
-| Speech to text, both languages | **Whisper large-v3-turbo** (faster-whisper, CTranslate2; int8 on the CPU, int8/float16 on the GPU) | One model for Arabic and English, with its own language detection. |
+| Speech to text, both languages | **Whisper large-v3-turbo** (faster-whisper, CTranslate2; int8 on the CPU, int8/float16 on the GPU) | Detects the language of every utterance, and transcribes English (and Arabic, when the model below is not installed). |
+| Speech to text, Arabic | **[whisper-large-v3-turbo-arabic-dialectal-v2](https://huggingface.co/oddadmix/whisper-large-v3-turbo-arabic-dialectal-v2)** (oddadmix/Ahmed Wasfy, Apache-2.0), optional | Fine-tuned on 13 Arabic dialects. Installed once with `make voice-arabic-model`; Arabic speech then goes to it. |
 | Finding where speech starts and ends | **Silero VAD** (2 MB ONNX, through sherpa-onnx) | Cuts the microphone stream into utterances. |
-| Arabic voices | **Piper** `ar_JO` Kareem, Miro, Dii (sherpa-onnx) | About 0.1 s per sentence on the CPU. |
+| Arabic voices | **[tiny-voca-arabic v2.1](https://huggingface.co/oddadmix/tiny-voca-arabic-v2.1)** (oddadmix, Apache-2.0): 8 MSA voices (assistant, news, story, promo; female and male), with the CATT diacritizer; and **Piper** `ar_JO` Kareem, Miro, Dii | tiny-voca is the default: it says what is written (vowels added by CATT, numbers read as words), ~0.1–0.4 s per sentence on the CPU. Piper stays selectable. |
 | English voices | **Piper** `en_US` Lessac, and **Kokoro-82M** int8 (7 US speakers) | Lessac is instant; Kokoro sounds more natural but takes about 2 s per sentence on the CPU. |
 
-The user picks the voice for each language in the app. The defaults are Kareem and Lessac, the
-two that start speaking at once on the CPU. Piper itself (`piper-tts`) is GPL-3.0, so the voices
+The user picks the voice for each language in the app. The defaults are tiny-voca's female
+assistant voice and Lessac. Each sentence of an answer is spoken in the voice of its own script,
+so an English sentence inside an Arabic answer goes to the English voice. Piper itself (`piper-tts`) is GPL-3.0, so the voices
 run through sherpa-onnx (Apache-2.0) instead; the repository stays MIT.
 
 ### Why these: the bake-off (phase 0)
@@ -151,6 +153,29 @@ Turbo was chosen over small for its Arabic: small gets about one word in four wr
 | Piper Dii (high) | Arabic | 0.12 s | 0.030 |
 | Piper Lessac (medium) | English | 0.09 s | 0.025 |
 | Kokoro-82M int8 | English | 2.2 s | 0.58 |
+
+### Ahmed Wasfy's Arabic models (2026-12-04)
+
+Measured on this laptop against the models above. Speech to text adds 39 held-out dialect clips
+(3 per dialect from `oddadmix/lahgtna-v3-small`'s test split); language left to detection.
+
+| Speech to text (CPU int8) | Dialects WER | Dialect language detected | MSA WER (FLEURS) | English WER | English detected |
+| --- | --- | --- | --- | --- | --- |
+| large-v3-turbo | 44.1% | 37/39 | **9.2%** | **5.2%** | **20/20** |
+| turbo-arabic-dialectal-v2 | **27.0%** | **39/39** | 11.9% | 12.7% (5.0% with the language given) | 18/20 |
+
+The fine-tune hears dialects much better, but mistakes some English for Arabic. Hence the routing:
+the base model detects the language, Arabic goes to the fine-tune, English stays on the base
+model. MSA reads about as well as before (12% against 9% word errors).
+
+| Arabic voice (CPU, 4 threads) | Per sentence | WER when Whisper hears it back |
+| --- | --- | --- |
+| Piper Kareem | 0.15 s | 47.8% |
+| tiny-voca v2.1 (8 voices) | ~0.4 s cold, ~0.05–0.2 s warm | 19.6–26.1% |
+
+Most of tiny-voca's remaining "errors" are Whisper writing spoken numbers as digits. Reading the
+transcripts, tiny-voca said every test sentence right; Piper garbled two of five, and its "نعم"
+was heard as "لا".
 
 Re-run it with `uv run --project evals/speech python evals/speech/bakeoff.py fetch|stt|stt-samples|tts`.
 Models, clips and reports stay in `evals/speech/.cache/` and `evals/speech/reports/`
@@ -320,7 +345,8 @@ Speech service (its own environment):
 | `SPEECH_END_SILENCE_S` | 0.6 | silence that ends an utterance |
 | `SPEECH_MAX_UTTERANCE_S` | 25 | the longest utterance before it is cut |
 | `SPEECH_PRELOAD_VOICES` | `all` | voices loaded at startup; others load when first used |
-| `SPEECH_DEFAULT_AR_VOICE` / `SPEECH_DEFAULT_EN_VOICE` | `piper-ar-kareem` / `piper-en-lessac` | each language's default voice |
+| `SPEECH_DEFAULT_AR_VOICE` / `SPEECH_DEFAULT_EN_VOICE` | `tinyvoca-ar-assistant-f` / `piper-en-lessac` | each language's default voice |
+| `SPEECH_ARABIC_WHISPER` | `auto` | `auto`: Arabic speech goes to the Arabic-dialectal Whisper once `make voice-arabic-model` has put it in the models folder; `off`: one model for both |
 
 ## Tests
 
@@ -375,6 +401,12 @@ Speech service (its own environment):
 - The voices always run on the CPU. Kokoro on the GPU would need sherpa-onnx's CUDA build.
 - Whisper handles mixed Arabic and English in one utterance less well than either language
   alone.
+- tiny-voca reads Arabic script only: an English word inside an Arabic sentence is skipped (a
+  sentence that is mostly English goes to the English voice). oddadmix's
+  `tiny-voca-arabic-code-switching` is the candidate for mixed sentences.
+- The Arabic-dialectal Whisper adds ~1.6 GB on disk and ~0.8 GB of VRAM, and its conversion
+  downloads 3.2 GB once. With `SPEECH_ARABIC_WHISPER=off`, or before `make voice-arabic-model`,
+  one model answers both languages as before.
 - The answer model sets the pace. Speech adds about 0.5 s on the GPU (several seconds on the CPU),
   while a large model spilled out of the GPU can take far longer to write its first sentence: set
   `VOICE_CHAT_MODEL` to a small one. A guardrail judge on the same single Ollama slot delays the

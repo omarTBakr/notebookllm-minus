@@ -1,6 +1,7 @@
 """Text to speech: every voice in the catalog, loaded once, spoken one sentence at a time.
 
-Each Piper voice is its own small model; all Kokoro speakers share one. A voice
+Each Piper voice is its own small model; all Kokoro speakers share one, and so
+do tiny-voca's eight Arabic voices (with the CATT diacritizer in front). A voice
 not loaded at startup loads the first time it is asked for (under a second for
 Piper). Engines run on the CPU: Piper takes about 0.1 s per sentence there.
 """
@@ -16,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from .catalog import VOICES, Bundle, Voice
-from .models import voice_dir
+from .models import tinyvoca_dir, voice_dir
 from .text import split_sentences
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,67 @@ def to_pcm16(samples) -> bytes:
     return (audio * 32767.0).astype("<i2").tobytes()
 
 
+@dataclass(frozen=True)
+class _Audio:
+    samples: np.ndarray
+    sample_rate: int
+
+
+class TinyVocaEngine:
+    """tiny-voca-arabic on ONNX Runtime, called like a sherpa-onnx engine.
+
+    Text goes through the vendored front end: numbers read as words, CATT
+    diacritization, then rule-based phonemes. Latin-script words have no
+    phonemes in it and are skipped; a sentence with nothing Arabic to say
+    comes back empty. Each sentence is scaled to the same peak, as the model
+    card asks (its voices differ in loudness).
+    """
+
+    def __init__(self, folder: Path, threads: int) -> None:
+        import json
+
+        import onnxruntime as ort
+
+        from .tinyvoca import arabic_frontend
+
+        arabic_frontend.CATT_DIR = folder / "catt"
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = threads
+        options.inter_op_num_threads = 1
+        self.session = ort.InferenceSession(str(folder / "model.onnx"), options, providers=["CPUExecutionProvider"])
+        self.sample_rate = int(json.loads((folder / "model.json").read_text())["sample_rate"])
+        # CATT loads on first use (seconds): pay it here, not on someone's first answer.
+        self.generate("مرحبا.")
+
+    def generate(self, text: str, sid: int = 0, speed: float = 1.0) -> _Audio:
+        from .tinyvoca.numbers import expand_numbers
+        from .tinyvoca.text import NothingToPronounce, phonemize
+
+        try:
+            phones = phonemize(expand_numbers(text))
+        except (NothingToPronounce, ValueError):
+            return _Audio(np.zeros(0, dtype=np.float32), self.sample_rate)
+        one = lambda value: np.array([value], dtype=np.float32)  # noqa: E731
+        audio, _ = self.session.run(
+            None,
+            {
+                "tokens": np.array([phones.ids], dtype=np.int64),
+                "stress": np.array([phones.stress], dtype=np.int64),
+                "voice": np.array([sid], dtype=np.int64),
+                "speed": one(speed),
+                "pitch_shift": one(0.0),
+                "pitch_range": one(1.0),
+            },
+        )
+        samples = np.asarray(audio[0], dtype=np.float32)
+        peak = float(np.max(np.abs(samples))) if samples.size else 0.0
+        return _Audio(samples * (0.9 / peak) if peak else samples, self.sample_rate)
+
+
 def _engine(folder: Path, bundle: Bundle, threads: int):
+    if bundle.kind == "tinyvoca":
+        return TinyVocaEngine(folder, threads)
+
     import sherpa_onnx
 
     if bundle.kind == "kokoro":
@@ -104,7 +165,8 @@ class Voices:
         if name not in self._engines:
             with self._loading:
                 if name not in self._engines:
-                    folder = voice_dir(self.models_dir, voice.bundle)
+                    fetch = tinyvoca_dir if voice.bundle.kind == "tinyvoca" else voice_dir
+                    folder = fetch(self.models_dir, voice.bundle)
                     self._engines[name] = _engine(folder, voice.bundle, self.threads)
                     self._locks[name] = threading.Lock()
                     logger.info("voice %s loaded", name)

@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 from .catalog import VOICES, WHISPER_REPO
 from .config import Settings
 from .device import DevicePolicy
-from .models import vad_model, whisper_dir
+from .models import arabic_whisper_dir, vad_model, whisper_dir
 from .stt import LANGS, SileroVad, StreamSession, Transcriber, Vad, WhisperTranscriber
 from .tts import UnknownVoiceError, Voices
 
@@ -80,7 +80,10 @@ def create_app(
             state.transcriber = transcriber
         else:
             policy = DevicePolicy(settings.device, settings.gpu_min_free_mb)
-            whisper = WhisperTranscriber(whisper_dir(models), policy, settings.cpu_threads)
+            arabic = arabic_whisper_dir(models) if settings.arabic_whisper != "off" else None
+            if arabic is None and settings.arabic_whisper != "off":
+                logger.info("no Arabic-dialectal Whisper in %s; one model for both languages", models)
+            whisper = WhisperTranscriber(whisper_dir(models), policy, settings.cpu_threads, arabic)
             whisper.refresh()
             state.transcriber = whisper
 
@@ -120,6 +123,7 @@ def create_app(
             body["error"] = state.error
         if state.transcriber is not None:
             body["stt"]["device"] = state.transcriber.device
+            body["stt"]["models"] = getattr(state.transcriber, "models", ["base"])
         if state.voices is not None:
             body["tts"]["loaded"] = state.voices.loaded
         return body

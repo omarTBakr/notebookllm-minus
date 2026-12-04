@@ -31,5 +31,8 @@ class Settings:
     max_utterance_s: float = field(default_factory=lambda: float(_env("SPEECH_MAX_UTTERANCE_S", "25")))
     #: Voices loaded at startup ("all", or ids separated by commas); others load when first asked for.
     preload_voices: str = field(default_factory=lambda: _env("SPEECH_PRELOAD_VOICES", "all"))
-    default_ar_voice: str = field(default_factory=lambda: _env("SPEECH_DEFAULT_AR_VOICE", "piper-ar-kareem"))
+    default_ar_voice: str = field(default_factory=lambda: _env("SPEECH_DEFAULT_AR_VOICE", "tinyvoca-ar-assistant-f"))
+    #: Arabic speech to the Arabic-dialectal Whisper when it is in the models
+    #: folder (convert_arabic_whisper.sh); "off" keeps one model for both.
+    arabic_whisper: str = field(default_factory=lambda: _env("SPEECH_ARABIC_WHISPER", "auto").lower())
     default_en_voice: str = field(default_factory=lambda: _env("SPEECH_DEFAULT_EN_VOICE", "piper-en-lessac"))

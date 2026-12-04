@@ -155,7 +155,9 @@ def test_a_typed_arabic_question_is_answered_in_arabic(app, speech, ws_client):
         frames = read_until(socket, "turn_end")
     user = next(f for f in frames if isinstance(f, dict) and f["type"] == "user")
     assert user["lang"] == "ar"
-    assert all(lang == "ar" for _, _, lang in speech.spoken)
+    # The (English) scripted answer is spoken in the English voice: each
+    # sentence's voice follows its own script, not the question's language.
+    assert speech.spoken and all(lang == "en" for _, _, lang in speech.spoken)
 
 
 def test_config_pins_the_language_and_picks_voices(app, speech, ws_client):
