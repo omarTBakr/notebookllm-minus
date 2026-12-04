@@ -89,7 +89,10 @@ this machine's compose project name and ports in `Makefile.local` (gitignored), 
 1. **Start the speech service**, in its own terminal:
    - `make voice` runs it on the host GPU, on port 8090: about 0.5 s to the final transcript, with
      live words while you talk. It reuses the models in `evals/speech/.cache` if they are there;
-     otherwise the first start downloads about 2 GB.
+     otherwise the first start downloads about 2 GB. On an 8 GB GPU, with the Arabic-dialectal
+     Whisper loaded too (~2.1 GB together), the answer model can fail with Ollama's `CUDA error:
+     out of memory`; for English only, start it with `SPEECH_ARABIC_WHISPER=off make voice`
+     (~1.2 GB).
    - `make voice-docker` runs it in Docker instead. That is CPU only: no live words, and the final
      takes seconds.
    - `make voice-health` shows when it is `ready`.
@@ -406,7 +409,8 @@ Speech service (its own environment):
   `tiny-voca-arabic-code-switching` is the candidate for mixed sentences.
 - The Arabic-dialectal Whisper adds ~1.6 GB on disk and ~0.8 GB of VRAM, and its conversion
   downloads 3.2 GB once. With `SPEECH_ARABIC_WHISPER=off`, or before `make voice-arabic-model`,
-  one model answers both languages as before.
+  one model answers both languages as before. On an 8 GB GPU that extra VRAM, beside the answer
+  model and the image embedder, was enough to make Ollama run out of memory mid-answer.
 - The answer model sets the pace. Speech adds about 0.5 s on the GPU (several seconds on the CPU),
   while a large model spilled out of the GPU can take far longer to write its first sentence: set
   `VOICE_CHAT_MODEL` to a small one. A guardrail judge on the same single Ollama slot delays the

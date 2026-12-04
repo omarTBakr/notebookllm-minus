@@ -121,10 +121,10 @@ nginx-reload: ## re-read services/nginx/gateway.conf without a restart
 # --- voice mode -----------------------------------------------------------------------
 
 voice: ## speech service on the host with the GPU, port 8090 (blocks)
-	SPEECH_MODELS_DIR="$(SPEECH_MODELS_DIR)" SPEECH_PORT=$(SPEECH_PORT) speech/run-host.sh
+	SPEECH_MODELS_DIR="$(SPEECH_MODELS_DIR)" SPEECH_PORT=$(SPEECH_PORT) bash speech/run-host.sh
 
 voice-arabic-model: ## one-time: convert the Arabic-dialectal Whisper into the models folder (~3.2 GB download)
-	SPEECH_MODELS_DIR="$(SPEECH_MODELS_DIR)" speech/convert_arabic_whisper.sh
+	SPEECH_MODELS_DIR="$(SPEECH_MODELS_DIR)" bash speech/convert_arabic_whisper.sh
 
 voice-docker: ## speech service in Docker instead (CPU only, port 8000 inside the network)
 	$(COMPOSE) --profile voice up -d --build speech
