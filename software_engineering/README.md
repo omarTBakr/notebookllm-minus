@@ -2,7 +2,7 @@
 
 UML for NotebookLLM⁻, written in PlantUML. Every `.puml` has its rendered `.png` committed next
 to it. The diagrams describe the system as it is now, including accounts and per-user isolation,
-agentic answering, reranking, guardrails, Langfuse, pictures as searchable sources (multimodal retrieval), and the local speech service and voice mode in the chat. Update them in the same change as the code they describe.
+agentic answering, reranking, guardrails and their global switch, Langfuse, pictures as searchable sources (multimodal retrieval), web-search grounding (SearXNG or Tavily), Word, PowerPoint, epub and HTML uploads, and the local speech service and voice mode in the chat. Update them in the same change as the code they describe.
 
 The written documentation, one page per feature, is in [`docs/`](../docs/README.md).
 
@@ -48,7 +48,7 @@ different jar. `_style.iuml` holds the shared look.
 
 | Flow | Diagram |
 | --- | --- |
-| **Whole system**, sign in → upload → a guarded, cited answer | [system_overview](3_sequence_diagrams/system_overview.png) |
+| **Whole system**, sign in → upload → a guarded, cited answer (web search optional) → a spoken turn | [system_overview](3_sequence_diagrams/system_overview.png) |
 | Sign up, sign in, sign out | [signup_login](3_sequence_diagrams/signup_login.png) |
 | Every data request: session, then ownership | [request_authorization](3_sequence_diagrams/request_authorization.png) |
 | Chat: guardrails → plan → rerank → parts → synthesis | [chat_agentic_rag](3_sequence_diagrams/chat_agentic_rag.png) |

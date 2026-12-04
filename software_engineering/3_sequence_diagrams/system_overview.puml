@@ -1,6 +1,6 @@
 @startuml
 !include ../_style.iuml
-title Whole system — sign in, upload, and a guarded, cited answer
+title Whole system — sign in, upload, a guarded, cited answer, and a spoken turn
 autonumber "<b>0"
 
 actor Reader as user
@@ -15,6 +15,8 @@ database "Redis\n(results)" as redis
 participant "Reranker\n(llama.cpp, bge-reranker-v2-m3 GGUF)" as tei
 participant "EmbeddingGemma 2\n(Ollama, text + pictures)" as mm
 participant "LLM providers\n(Ollama, NVIDIA, ...)" as llm
+participant "Web search\n(SearXNG or Tavily)" as web
+participant "Speech service\n(Whisper, Kokoro, Piper, tiny-voca)" as speech
 participant "Langfuse" as lf
 
 == Sign in ==
@@ -37,6 +39,10 @@ api -> db : session + ownership check
 api -> db : asset row + 3 task_executions
 api -> mq : process_data_task
 api --> ui : 202 + task id
+note right of api
+  Word, PowerPoint, epub and HTML are converted
+  to markdown here, then ingested like text.
+end note
 mq -> ingest : plan → parse batches → correct → assemble
 ingest -> llm : repair split / fused words
 ingest -> db : pages, chunks
@@ -53,11 +59,14 @@ user -> ui : question (optionally with a picture)
 ui -> nginx : POST /chat/chats/{id}/message (SSE)
 nginx -> api
 api -> lf : open trace "chat.answer"
-api -> mq : guardrail_input_task
-mq -> guard : micro-batch (N items or T seconds)
-guard -> llm : one guard call per batch
-guard -> redis : verdict per request
-redis --> api : verdict
+api -> db : app_settings: guardrails switch, web search engine\n(5 s cache; env value until someone sets it)
+opt guardrails switched on
+  api -> mq : guardrail_input_task
+  mq -> guard : micro-batch (N items or T seconds)
+  guard -> llm : one guard call per batch
+  guard -> redis : verdict per request
+  redis --> api : verdict
+end
 alt question flagged
   api --> ui : guardrail (refusal), done
 else safe
@@ -66,21 +75,47 @@ else safe
   api -> mm : embed query into the picture space
   api -> db : picture search (project_<id>__img)
   api -> tei : rerank passages + captions together\n(on failure: passages top_k, then pictures)
+  opt notebook grounds with web search
+    api -> web : search the standalone question
+    api -> api : read the best pages; append them after\nthe notebook's passages, numbered and cited as links
+  end
   api --> ui : meta (citations)
   opt complex question
     api -> llm : sub-answer per part (parallel)
     api --> ui : step events (parts ticked off)
   end
   loop streamed answer
-    api -> llm : stream tokens (+ cited pictures if the model has vision)
-    api -> mq : guardrail_output_task (per passage)
-    mq -> guard : micro-batch
-    guard -> redis : verdict
-    redis --> api : verdict
+    api -> llm : stream tokens (+ cited pictures if the model has vision)\nthe request names the answer's language
+    opt guardrails switched on
+      api -> mq : guardrail_output_task (per passage)
+      mq -> guard : micro-batch
+      guard -> redis : verdict
+      redis --> api : verdict
+    end
     api --> ui : delta (released in order)
   end
   api --> ui : done
 end
 api -> db : store question + answer + citations
 api -> lf : spans, generations, token usage, prompt versions
+
+== Talk to it (voice) ==
+user -> ui : microphone (composer or Studio's Audio Overview)
+ui -> nginx : WS /chat/chats/{id}/voice
+nginx -> api
+api -> speech : health; "warming" until its models are loaded
+api -> llm : warm the answer model
+api --> ui : ready
+loop each utterance
+  ui -> api : 16 kHz audio frames
+  api -> speech : WS /stt (Silero VAD, Whisper turbo;\nArabic routed to the dialect model)
+  speech --> api : partial, then final transcript + language
+  api --> ui : user (the question, stored like a typed one)
+  api -> llm : same answer path as above, spoken style,\nno planner
+  loop each sentence as it is written
+    api -> speech : POST /tts (voice by the sentence's script)
+    speech --> api : PCM
+    api --> ui : text + audio; talking over it stops the turn
+  end
+end
 @enduml
