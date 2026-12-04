@@ -28,6 +28,14 @@ is planned first, and a complex one is researched part by part.
      reranked and answered with its own citations, in parallel; then one streamed answer combines
      the parts with the original question. The documents are numbered once across all parts, so
      a citation means the same thing everywhere. The UI ticks the parts off as they finish.
+   - **The answer's language is named in the request.** When the question is plainly Arabic or
+     English, the line just before the closing "Response:" / "Answer:" says so ("Write your
+     answer in Arabic."), in the plain-chat, grounded and synthesis prompts alike
+     (`services/rag/answer_language.py`, prompts `rag.answer_in_ar` / `rag.answer_in_en`). The
+     general rule alone ("the language of the user's latest message") lost to an English
+     history: gemma3:4b answered an Arabic question after ten English turns in English 4 times
+     out of 4, and 0 out of 4 with the line. The same line in the system prompt did not help. A
+     Latin-script question with accented letters (French, Spanish) gets no line.
 
 The stream is newline-delimited events: `meta` first (grounded flag and citations, so sources
 paint before the first token), `step` for a complex question's progress, `thinking` and `delta`

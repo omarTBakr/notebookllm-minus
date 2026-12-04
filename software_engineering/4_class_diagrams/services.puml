@@ -43,6 +43,11 @@ class "QueryPlanner\n(plan_query)" as QueryPlanner <<module>> {
   +format_history(history)
 }
 
+class "answer_language" as AnswerLanguage <<module>> {
+  +answer_language(text): "ar" | "en" | None
+  +with_answer_language(parser, prompt, question): prompt + "Write your answer in …"
+}
+
 class NLPService {
   +search(chat_id, query, limit, asset_ids): list[hit]
   +index_into_vector_db(...)
@@ -176,6 +181,7 @@ ArtifactService <|-- ReportService
 ArtifactService <|-- DataTableService
 
 ChatService --> QueryPlanner
+ChatService --> AnswerLanguage : names the answer's language
 QueryPlanner --> QueryPlan
 ChatService --> NLPService
 ChatService --> ImageIndexService : pictures

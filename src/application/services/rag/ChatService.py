@@ -26,6 +26,7 @@ from shared.utils.metrics import (
 
 from ..core.BaseService import BaseService
 from ..memory.MemoryService import MemoryService
+from .answer_language import with_answer_language
 from .NLPService import NLPService
 from .QueryPlanner import QueryPlan, fallback_plan, plan_query, search_queries
 from .web import WebSearchService
@@ -142,7 +143,7 @@ class ChatService(BaseService):
         parser = TemplateParser(lang=lang, default_lang=self.settings.DEFAULT_LANG)
 
         if not hits and not memory_hits:
-            return parser.get("chat", "system_prompt"), question
+            return parser.get("chat", "system_prompt"), with_answer_language(parser, question, question)
 
         parts = []
 
@@ -165,7 +166,9 @@ class ChatService(BaseService):
         # be actively misleading, not just unnecessary.
         footer = parser.get("rag", "footer_prompt", {"question": question}) if hits else question
 
-        user_prompt = "\n\n".join(parts + [footer])
+        # The answer's language, named right before the model answers: the
+        # general rule alone lost to an English history (see answer_language).
+        user_prompt = "\n\n".join(parts + [with_answer_language(parser, footer, question)])
 
         system_prompt = parser.get("rag", "system_prompt") if hits else parser.get("chat", "system_prompt")
 
@@ -1002,6 +1005,7 @@ class ChatService(BaseService):
         synthesis, prompt_ref = parser.get_with_ref(
             "rag", "synthesis_prompt", {"question": question, "findings": findings}
         )
+        synthesis = with_answer_language(parser, synthesis, question)
 
         if memory_hits:
             facts = "\n".join(

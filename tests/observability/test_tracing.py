@@ -249,3 +249,19 @@ def test_every_locale_prompt_is_seedable():
     for lang, group, key in seen:
         by_lang.setdefault(lang, set()).add((group, key))
     assert by_lang["en"] == by_lang["ar"]
+
+
+def test_warm_up_names_the_prompts_langfuse_lacks(langfuse, caplog):
+    from application.prompts.template_parser import warm_prompts
+
+    every = [langfuse_name(lang, group, key) for lang, group, key, _ in iter_local_prompts()]
+    for name in every:
+        if name != "ar/chat.spoken_style":
+            langfuse.prompts[name] = "remote"
+
+    with caplog.at_level("WARNING"):
+        served = warm_prompts()
+
+    assert served == len(every) - 1
+    assert "1 prompt(s) not in Langfuse" in caplog.text
+    assert "ar/chat.spoken_style" in caplog.text

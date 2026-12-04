@@ -49,6 +49,16 @@ versioned in Langfuse and served by label, with the locale files under
 `src/application/prompts/` as the fallback (`scripts/langfuse_seed_prompts.py` seeds them). Cost
 comes from `shared/utils/model_pricing.py` plus `MODEL_PRICES`; local Ollama models cost 0.
 
+- **A new prompt key is not in Langfuse until the seed runs.** It is served from its locale file
+  meanwhile, and Langfuse logs a 404 for it on every refresh. The startup warm-up logs a warning
+  naming each missing prompt. Run the seed after adding one (`--dry-run` first):
+  `cd src && uv run python ../scripts/langfuse_seed_prompts.py`.
+- **Langfuse 4.x stores traces in `events_core` / `events_full`** ("events only" mode). The old
+  `traces` and `observations` ClickHouse tables stay empty, and `GET /api/public/traces` answers
+  404. Read traces in the UI's Tracing page or through `GET /api/public/v2/observations`.
+- The home dashboard opens on the last 5 minutes; widen the range to see older traces. They are
+  tagged with `LANGFUSE_ENVIRONMENT`.
+
 ### Metrics, dashboards and Flower
 
 Metrics at `/metrics`: ingest duration per stage, embedding latency and batch size,
