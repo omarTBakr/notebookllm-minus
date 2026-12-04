@@ -7,15 +7,37 @@ from .WebSearchInterface import WebSearchInterface
 
 
 class WebSearchFactory:
-    """Builds the backend WEB_SEARCH_PROVIDER names, or None when web search is off."""
+    """Builds a web search backend: the one named, else WEB_SEARCH_PROVIDER, or None when off.
+
+    WEB_SEARCH_PROVIDER switches web search on and names the default engine.
+    Chat settings can pick another of the ``available()`` ones (an app-wide
+    choice, stored in app_settings).
+    """
 
     PROVIDERS = ("searxng", "tavily")
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
-    def create(self) -> WebSearchInterface | None:
-        provider = (self.settings.WEB_SEARCH_PROVIDER or "").strip().lower()
+    def default(self) -> str:
+        """The engine .env names, or "" when web search is off."""
+        return (self.settings.WEB_SEARCH_PROVIDER or "").strip().lower()
+
+    def available(self) -> list[str]:
+        """The engines this server can use: none while web search is off, else each configured one."""
+        if not self.default():
+            return []
+        found = []
+        if (self.settings.SEARXNG_URL or "").strip():
+            found.append("searxng")
+        if (self.settings.TAVILY_API_KEY or "").strip():
+            found.append("tavily")
+        return found
+
+    def create(self, provider: str | None = None) -> WebSearchInterface | None:
+        if not self.default():
+            return None
+        provider = (provider or self.default()).strip().lower()
         timeout = self.settings.WEB_SEARCH_TIMEOUT_S
 
         if not provider:

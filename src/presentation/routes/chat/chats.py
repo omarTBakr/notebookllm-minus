@@ -9,6 +9,11 @@ from shared.utils import default_chat_model, default_embedding_model, get_settin
 from ..schemas import CreateChatRequest, RenameChatRequest
 from ._helpers import CHAT_CHUNK_OVERLAP, CHAT_CHUNK_SIZE
 
+
+def _engine(choice: dict) -> dict:
+    return {"web_search_provider": choice["provider"], "web_search_providers": choice["providers"]}
+
+
 chats_router = APIRouter()
 
 
@@ -90,6 +95,8 @@ async def get_chat(chat_id: str, http_request: Request):
             "voice_available": bool((settings.SPEECH_PROVIDER or "").strip()),
             # The global guardrails switch (every notebook, every user).
             "guardrails_enabled": await deps.guardrails_enabled(http_request),
+            # The app-wide search engine and the ones this server can use.
+            **_engine(await deps.web_search_choice(http_request)),
             "highlight_color": chat.highlight_color,
             "excluded_assets": chat.excluded_assets,
             "created_at": chat.created_at.isoformat(),

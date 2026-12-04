@@ -120,13 +120,15 @@ class TavilyProvider {
   ' POST api.tavily.com/search
 }
 class WebSearchFactory {
-  +create(): WebSearchInterface | None
+  +default(): str
+  +available(): list[str]
+  +create(provider=None): WebSearchInterface | None
 }
 WebSearchInterface <|-- SearxngProvider
 WebSearchInterface <|-- TavilyProvider
 WebSearchInterface ..> WebResult
 WebSearchFactory ..> WebSearchInterface : builds (None when off)
-ProviderCache --> WebSearchFactory : web_search()
+ProviderCache --> WebSearchFactory : web_search(provider)\nweb_search_providers()
 
 abstract class SpeechInterface {
   +name: str

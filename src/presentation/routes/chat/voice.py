@@ -140,6 +140,7 @@ def _answer_turns(websocket: WebSocket, chat_id: str, choice: VoiceModel):
             thinking=False,
             # Read per turn: a flip in chat settings applies from the next question.
             guardrails_on=await deps.guardrails_enabled(websocket),
+            web_search_provider=await deps.web_search_provider(websocket),
         )
         source_names = await service.source_names(chat_id)
         answer_text: list[str] = []

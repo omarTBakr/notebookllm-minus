@@ -1,7 +1,7 @@
 {# Everything that is a property of one notebook: models, generation knobs,
    the splitter, how a cited passage is highlighted, and the app-wide
-   guardrails switch. Opened from the tune icon in the chat panel's own
-   header, not the topbar — that one is Appearance only (settings_modal.html). #}
+   guardrails switch. Opened from the gear in the topbar (#btn-chat-settings);
+   Appearance, beside it, is theme and language only (settings_modal.html). #}
 <div class="modal" id="chat-settings-modal" hidden>
   <div class="modal__backdrop" data-close-modal></div>
 
@@ -60,6 +60,17 @@
         <span data-i18n="webSearch"></span>
       </label>
 
+      {# App-wide, like the guardrails switch: which engine every notebook's
+         web search uses. An engine the server has not set up is listed but
+         disabled, with what to configure. #}
+      <label class="field" id="web-engine-field">
+        <span class="field__label" data-i18n="webEngine"></span>
+        <select id="web-engine" disabled>
+          <option value="searxng" data-i18n="webEngineSearxng"></option>
+          <option value="tavily" data-i18n="webEngineTavily"></option>
+        </select>
+        <span class="field__hint" id="web-engine-hint"></span>
+      </label>
 
       <div class="field">
         <label class="field--row">

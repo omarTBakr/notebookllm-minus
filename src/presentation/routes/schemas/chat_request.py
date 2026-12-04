@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from application.prompts.locales import SUPPORTED_LANGS
@@ -116,9 +118,19 @@ class SetModelsRequest(BaseModel):
 
 
 class AppSettingsRequest(BaseModel):
-    """The app-wide settings a signed-in user can change (see routes/chat/app_settings)."""
+    """The app-wide settings a signed-in user can change (see routes/chat/app_settings).
 
-    guardrails_enabled: bool
+    Either or both; an empty body is refused.
+    """
+
+    guardrails_enabled: bool | None = None
+    web_search_provider: Literal["searxng", "tavily"] | None = None
+
+    @model_validator(mode="after")
+    def _something(self):
+        if self.guardrails_enabled is None and self.web_search_provider is None:
+            raise ValueError("nothing to change")
+        return self
 
 
 class ChatSettingsRequest(BaseModel):

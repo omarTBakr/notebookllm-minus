@@ -45,9 +45,19 @@ rectangle "Operations" {
     * Grafana, Flower and RabbitMQ are served only to a signed-in user.
     * A tool that is not running says so; the button is hidden when none is configured.
   ]
+  card US6_6 [
+    **US-6.6  Choose the web search engine**
+    As a //signed-in user//, I want to pick SearXNG or Tavily in chat settings,
+    so that I can trade a free self-hosted search for a hosted one.
+    ----
+    * One choice for every notebook, stored in app_settings; WEB_SEARCH_PROVIDER is the default.
+    * Only engines the server has set up can be picked; Tavily needs TAVILY_API_KEY.
+    * The chat settings gear sits in the top bar.
+  ]
 }
 US6_1 -[hidden]down- US6_2
 US6_2 -[hidden]down- US6_3
 US6_3 -[hidden]down- US6_4
 US6_4 -[hidden]down- US6_5
+US6_5 -[hidden]down- US6_6
 @enduml

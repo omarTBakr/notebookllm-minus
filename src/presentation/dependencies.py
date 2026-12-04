@@ -113,11 +113,14 @@ def chat_service(
     model: str | None = None,
     thinking: bool | None = None,
     guardrails_on: bool = False,
+    web_search_provider: str | None = None,
 ) -> ChatService:
     """Answering stack, using the chat's own models when it names them.
 
     *guardrails_on* is the global switch, read by the async caller with
-    ``await guardrails_enabled(request)`` (it lives in the database).
+    ``await guardrails_enabled(request)`` (it lives in the database), and
+    *web_search_provider* the app-wide search engine (``await
+    web_search_provider(request)``; None is WEB_SEARCH_PROVIDER).
 
     *model* overrides the chat's answer model and *thinking* the answer
     client's reasoning switch: a voice turn passes VOICE_CHAT_MODEL and
@@ -162,7 +165,7 @@ def chat_service(
         reranker=request.app.providers.reranker(),
         image_index=image_index_service(request),
         vision=vision,
-        web_search=web_search_service(request),
+        web_search=web_search_service(request, web_search_provider),
         **guardrails(request, chat, guardrails_on),
     )
 
@@ -201,11 +204,11 @@ def speech(request: Request):
     return request.app.providers.speech()
 
 
-def web_search_service(request: Request):
-    """Web passages for answers, or None when WEB_SEARCH_PROVIDER is off."""
+def web_search_service(request: Request, provider: str | None = None):
+    """Web passages for answers from *provider* (default WEB_SEARCH_PROVIDER), or None when off."""
     from application.services.rag.web import WebSearchService
 
-    backend = request.app.providers.web_search()
+    backend = request.app.providers.web_search(provider)
     return WebSearchService(backend) if backend is not None else None
 
 
@@ -215,6 +218,21 @@ def app_settings(request: Request):
 
     cache = request.app.__dict__.setdefault("_app_settings_cache", {})
     return AppSettingsService(request.app.db.app_settings(), cache)
+
+
+def web_search_providers(request: Request) -> list[str]:
+    """The search engines this server has set up (SearXNG, Tavily), empty while web search is off."""
+    return request.app.providers.web_search_providers()
+
+
+async def web_search_choice(request: Request) -> dict:
+    """The app-wide search engine: ``{"provider", "providers", "source"}`` (see AppSettingsService)."""
+    return await app_settings(request).web_search(web_search_providers(request))
+
+
+async def web_search_provider(request: Request) -> str | None:
+    """The engine an answer searches with, or None for WEB_SEARCH_PROVIDER's default."""
+    return (await web_search_choice(request))["provider"] or None
 
 
 async def guardrails_enabled(request: Request) -> bool:

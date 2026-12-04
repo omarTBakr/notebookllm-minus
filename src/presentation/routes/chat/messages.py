@@ -140,6 +140,7 @@ async def send_message(chat_id: str, request: MessageRequest, http_request: Requ
         chat,
         vision=await deps.model_has_vision(chat),
         guardrails_on=await deps.guardrails_enabled(http_request),
+        web_search_provider=await deps.web_search_provider(http_request),
     )
     top_k = request.top_k or settings.RETRIEVAL_TOP_K
 
