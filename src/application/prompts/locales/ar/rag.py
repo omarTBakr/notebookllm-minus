@@ -193,3 +193,7 @@ user_image_label = "الصورة التي أرفقها المستخدم بسؤا
 user_image_note = "[صورة مرفقة: {caption}]"
 
 linked_document_note = "(مرتبط بالمستند {num})"
+
+# Version 1. See en/rag.py.
+answer_in_ar = "اكتب إجابتك باللغة العربية."
+answer_in_en = "اكتب إجابتك باللغة الإنجليزية."

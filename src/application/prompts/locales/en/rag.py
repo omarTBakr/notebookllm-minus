@@ -273,3 +273,11 @@ user_image_note = "[Attached image: {caption}]"
 # brought in as the partner of another: the figure a passage refers to, or
 # the passage that explains a figure.
 linked_document_note = "(belongs with Document {num})"
+
+# Version 1. One of these is added just before the closing label of the
+# answering prompt (footer, synthesis, bare question) when the question is
+# plainly Arabic or English: see services/rag/answer_language.py for the
+# measurement behind it. Named in the request, not the system prompt, which
+# did not help.
+answer_in_ar = "Write your answer in Arabic."
+answer_in_en = "Write your answer in English."

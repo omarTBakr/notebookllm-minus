@@ -203,8 +203,20 @@ def warm_prompts() -> int:
         return 0
 
     served = 0
+    missing = []
     parsers = {lang: TemplateParser(lang=lang) for lang in SUPPORTED_LANGS}
     for lang, group, key, text in iter_local_prompts():
         _, ref = parsers[lang]._versioned(lang, group, key, text)
         served += ref is not None
+        if ref is None:
+            missing.append(langfuse_name(lang, group, key))
+    if missing:
+        # Each one is served from the locale file and 404s in Langfuse on
+        # every refresh; scripts/langfuse_seed_prompts.py creates them.
+        logger.warning(
+            "%d prompt(s) not in Langfuse, served from the locale files: %s."
+            " Run scripts/langfuse_seed_prompts.py to add them.",
+            len(missing),
+            ", ".join(missing),
+        )
     return served
