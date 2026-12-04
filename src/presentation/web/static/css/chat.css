@@ -353,3 +353,171 @@
 
 /* A citation that came along with another (a passage's figure, a figure's text). */
 .sources-block__linked { font-size: 0.75rem; color: var(--text-muted); margin-inline-start: 6px; white-space: nowrap; }
+
+/* --- voice mode (static/js/voice.js) ---------------------------------------- */
+.composer__voice.is-active { color: #fff; background: var(--accent); border-radius: 50%; }
+
+/* The spoken conversation covers the whole chat panel (static/js/voice.js).
+   Dark in both themes: an immersive night backdrop whose glow takes the orb's
+   colour (--voice-hue, eased by voice.js: blue for you, violet for the model). */
+.panel--chat { position: relative; }
+.voice-stage {
+  --voice-hue: 212;
+  --voice-fg: #eef1fb;
+  --voice-muted: rgba(226, 231, 247, 0.62);
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  /* clip, not hidden: a hidden box can still be scrolled, and opening the
+     settings menu scrolled the header out of sight. */
+  overflow: clip;
+  color: var(--voice-fg);
+  background:
+    radial-gradient(120% 90% at 50% 0%, #1a2142 0%, transparent 60%),
+    linear-gradient(180deg, #0f1428 0%, #0a0d1c 100%);
+  border-radius: inherit;
+}
+.voice-stage[hidden] { display: none; }
+.voice-stage__glow {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background: radial-gradient(45% 40% at 50% 44%, hsl(var(--voice-hue) 85% 58% / 0.28), transparent 70%);
+  transition: background 0.6s ease;
+}
+.voice-stage > :not(.voice-stage__glow) { position: relative; }
+
+.voice-stage__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 0; }
+.voice-stage__where { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.voice-stage__title { font-weight: 600; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-stage__chip {
+  flex: none;
+  padding: 2px 9px;
+  font-size: 0.75rem;
+  color: var(--voice-muted);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.voice-stage__chip:empty { display: none; }
+.voice-stage__clock { font-variant-numeric: tabular-nums; font-size: 0.85rem; color: var(--voice-muted); }
+
+.voice-stage__centre {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 22px;
+  /* A long spoken sentence shrinks the space, never pushes the controls away. */
+  overflow: hidden;
+}
+/* flex: none, or the column squeezes the canvas's height and the round orb is drawn as an egg. */
+.voice-orb { flex: none; width: min(62%, 300px, 36vh); height: auto; aspect-ratio: 1; }
+.voice-stage__status { margin: 0; font-weight: 600; letter-spacing: 0.01em; }
+.voice-stage[data-status="connecting"] .voice-stage__status::after,
+.voice-stage[data-status="warming"] .voice-stage__status::after,
+.voice-stage[data-status="opening"] .voice-stage__status::after,
+.voice-stage[data-status="thinking"] .voice-stage__status::after {
+  content: "";
+  display: inline-block;
+  width: 1.2em;
+  text-align: start;
+  animation: voice-dots 1.2s steps(4, end) infinite;
+}
+@keyframes voice-dots {
+  0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; }
+}
+
+.voice-stage__transcript { display: grid; gap: 6px; width: min(100%, 36rem); min-height: 4.4em; text-align: center; }
+.voice-line { margin: 0; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.voice-line[hidden] { display: none; }
+.voice-line--previous { opacity: 0.45; font-size: 0.9rem; -webkit-line-clamp: 2; }
+.voice-line--current { font-size: 1.02rem; }
+.voice-line[data-who="you"] { color: hsl(212 95% 82%); }
+.voice-line[data-who="model"] { color: hsl(272 90% 86%); }
+
+.voice-stage__starters { display: grid; justify-items: center; gap: 8px; margin-top: 4px; }
+.voice-stage__starters[hidden] { display: none; }
+.voice-stage__hint { font-size: 0.82rem; color: var(--voice-muted); }
+.voice-stage__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.voice-starter {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--voice-fg);
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.voice-starter:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.3); }
+
+.voice-stage__controls { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 12px 16px 24px; }
+.voice-btn {
+  width: 56px;
+  height: 56px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--voice-fg);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.voice-btn:hover { background: rgba(255, 255, 255, 0.17); }
+.voice-btn:active { transform: scale(0.95); }
+.voice-btn:focus-visible { outline: 2px solid hsl(var(--voice-hue) 90% 70%); outline-offset: 3px; }
+.voice-btn[aria-pressed="true"] { color: #0b0f1f; background: #eef1fb; }
+.voice-btn--end { background: #e5484d; border-color: #e5484d; color: #fff; }
+.voice-btn--end:hover { background: #d13a3f; }
+.voice-stage__menu { position: relative; }
+.voice-stage__menu > summary { list-style: none; }
+.voice-stage__menu > summary::-webkit-details-marker { display: none; }
+.voice-stage__menu[open] > summary { background: rgba(255, 255, 255, 0.2); }
+.voice-stage__panel {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: grid;
+  gap: 10px;
+  min-width: 250px;
+  padding: 12px 14px;
+  color: var(--voice-fg);
+  background: #161c36;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.6);
+}
+.voice-stage__panel label { display: grid; gap: 4px; font-size: 0.8rem; color: var(--voice-muted); }
+.voice-stage__panel select {
+  font: inherit;
+  color: var(--voice-fg);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 4px 6px;
+}
+.voice-stage__panel select option { color: #111; }
+.voice-stage__panel .voice-stage__check { display: flex; align-items: center; gap: 6px; color: var(--voice-fg); }
+@media (prefers-reduced-motion: reduce) {
+  .voice-stage__glow { transition: none; }
+  .voice-stage[data-status="connecting"] .voice-stage__status::after,
+  .voice-stage[data-status="warming"] .voice-stage__status::after,
+  .voice-stage[data-status="opening"] .voice-stage__status::after,
+  .voice-stage[data-status="thinking"] .voice-stage__status::after { animation: none; content: "…"; }
+  .voice-btn { transition: none; }
+}
+/* In writing mode the microphone says "back to voice". */
+.composer__voice.is-writing { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: 50%; }
+
+/* A question that was spoken rather than typed: a small microphone by "You". */
+.msg__spoken { vertical-align: -2px; margin-inline-start: 4px; color: var(--text-muted); }

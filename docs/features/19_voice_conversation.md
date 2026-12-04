@@ -12,10 +12,108 @@ It is built in phases:
 | --- | --- | --- |
 | 0 | Choose the models by measuring them on this machine (`evals/speech/`) | done |
 | 1 | The `speech` service (speech to text, text to speech) and the app's client for it | done |
-| 2 | Voice mode in the notebook chat: microphone, live transcript, spoken answers, barge-in, voice picker | next |
-| 3 | Studio Audio Overview, voiced with the same service | planned |
+| 2 | Voice mode in the notebook chat: an orb over the chat, live captions, spoken answers, barge-in, writing mode, voice picker | done |
 
-Until phase 2 lands, the service runs and is tested, but the chat has no microphone button yet.
+## Using it
+
+1. Run the speech service (see [Where it runs](#where-it-runs)) and set `SPEECH_PROVIDER=local` and
+   `SPEECH_URL` for the app.
+2. Open a notebook and press the microphone next to the send button, or the **Audio Overview**
+   card in Studio. The browser asks for the microphone once. The voice view appears at once
+   ("Opening the microphone", then "Connecting"). If the speech service has only just started
+   and is still loading its models, it says "Speech is warming up" and waits (up to
+   `SPEECH_WARMUP_WAIT_S`, 90 s) instead of failing.
+3. The chat is covered by the voice view, dark in both themes, with a glow that takes the orb's
+   colour.
+   - **Header:** the notebook's name, how many sources it answers from, and a session timer.
+   - **Centre:** the orb, what it is doing (listening, hearing you, thinking, speaking, muted),
+     and a two-line live transcript. The current line is your words as you say them (blue) or the
+     sentence being spoken (violet), with the other side's last line faded above it.
+   - **Starter questions** before the first turn: "Summarise this notebook", "What are the key
+     facts?" and "Quiz me on it". A tap asks it aloud, like a spoken question.
+   - **Round controls:** mute the microphone (nothing is sent while muted), writing mode
+     (keyboard), voice settings, and a red end button.
+   - The orb is a sphere of soft clouds that drift and swirl inside it.
+   - It is **blue** and swells with your voice while you talk.
+   - It turns **violet** and pulses with the model's voice while it answers.
+   - It breathes slowly while it thinks, and its clouds churn faster.
+   - The louder the voice, the faster the clouds swirl. The colour fades between blue and violet.
+   - The caption shows your words as you say them (on the GPU), then each sentence the model
+     speaks.
+4. When you stop talking, your words become a question and the answer is written and spoken at
+   the same time. Talk over the answer to stop it; what was said so far is kept.
+5. **Writing mode** stops the voice and uncovers the chat. Every spoken turn is already there as
+   text, so you can read the whole conversation and carry on by typing: answers come back as
+   text, in the same thread. A picture or a `/memory` command works as always.
+6. **Back to voice**: the microphone button (outlined in writing mode) starts the spoken
+   conversation again, in the same chat. The model sees the typed turns as history.
+7. The settings button picks the **model** that answers ("Same as the notebook", the default, or
+   any chat model the app offers, local or hosted), pins the language (Auto, Arabic, English),
+   picks the Arabic and the English voice, and turns "Interrupt by talking" off. These are kept
+   in the browser. A new model choice is loaded at once, before the next question.
+8. **End** returns to the plain chat. Switching notebooks also ends the conversation.
+9. **Faster answers:** "Safety checks (guardrails)" in chat settings switches the guardrails off
+   for every notebook and user (see [Guardrails](10_guardrails.md#the-switch-in-chat-settings)).
+   With them on, every spoken answer waits on a check of the question and of each passage.
+   Measured 2026-12-04 on this machine (RTX 4060 8 GB, gemma3:4b voice model, gemma4:e4b guard),
+   from the end of a question to the first spoken word: **4.3–5.8 s with the guardrails off,
+   16–29 s with them on**. While they were on, Ollama swapped the two models 35 times in ten
+   minutes.
+
+### Why the first answer used to be slow, and what happens now
+
+- **The models load before the first question.** When a session opens, the app asks Ollama to
+  load the voice answer model, with the same `num_ctx` as the answers so it is not loaded twice,
+  and runs one embedding. They load while you say your first sentence
+  (`deps.warm_voice_models`).
+- **Hidden reasoning is off where nobody reads it.** Until 2026-12-04, a client built with
+  `thinking=False` still let gemma4:e4b reason on Ollama, because `think` was only sent when true.
+  Each guard verdict cost about 700 hidden tokens (12.6 s instead of 1.4 s). `think:false` is now
+  sent for the guards, the planner, voice, captions and memory.
+- **One model, not two.** With guardrails on, the guard model is the default model (gemma4:e4b).
+  A different voice model makes Ollama swap models two or three times per turn on an 8 GB card,
+  so with guardrails on, "Same as the notebook" (on gemma4:e4b) is the fast choice. With the
+  guardrails off, gemma3:4b is a little faster (74 vs 61 tokens/s here).
+- The model is the voice settings' choice, sent to the server as `{"type": "config", "model":
+  ""}` (the notebook's own) or a qualified id. `VOICE_CHAT_MODEL` only applies to a client that
+  sends no choice.
+- The server logs each session's set-up time: `Voice session ready in N ms (speech warm-up M
+  ms)`. Warm, it is a few milliseconds; clicking through to "Listening" took 71 ms in Chrome.
+
+### Try it on this machine
+
+The commands are make targets (the `Makefile` at the repository root; `make` lists them). Put
+this machine's compose project name and ports in `Makefile.local` (gitignored), e.g.
+`PROJECT = nlm-e2e`.
+
+1. **Start the speech service**, in its own terminal:
+   - `make voice` runs it on the host GPU, on port 8090: about 0.5 s to the final transcript, with
+     live words while you talk. It reuses the models in `evals/speech/.cache` if they are there;
+     otherwise the first start downloads about 2 GB.
+   - `make voice-docker` runs it in Docker instead. That is CPU only: no live words, and the final
+     takes seconds.
+   - `make voice-health` shows when it is `ready`.
+2. **Point the app at it**, in `Docker/env/.env.app`:
+   ```bash
+   SPEECH_PROVIDER=local
+   SPEECH_URL=http://host.docker.internal:8090   # make voice; http://speech:8000 for make voice-docker
+   VOICE_CHAT_MODEL=local/gemma3:4b               # optional: a small model answers voice turns sooner
+   ```
+3. **Build and restart the app**:
+   - `make build-app` (10–15 min on the external drive), then `make up-app`.
+   - After an env change alone, `make up-app` is enough.
+   - After a change to `services/nginx/gateway.conf`, run `make nginx-reload`; that file is what
+     lets the voice WebSocket through nginx.
+4. **Check it**: `make voice-check` shows the app's voice settings and whether it reaches the speech
+   service. Then open http://localhost:8081, open a notebook, press the microphone and talk.
+   - If nothing happens, look in the browser console, and in `make logs`.
+   - With the guardrails on a model that does not fit the GPU, every answer waits on them.
+     `GUARDRAILS_ENABLED=false` shows how fast the voice path itself is.
+   - If every answer crawls (a few words a second), check `ollama ps`. A `PROCESSOR` column of
+     `100% CPU` means Ollama started before the NVIDIA driver at boot and never found the GPU
+     (seen 2026-12-04, after three days on the CPU). `sudo systemctl restart ollama` fixes it.
+5. **Automated checks**: `make check` runs lint and all three suites (app, speech service,
+   frontend).
 
 ## Models
 
@@ -122,14 +220,79 @@ libraries from the `cuda` dependency group.
 
 The service uses about 2.75 GB of RAM with every voice loaded. Compose caps it at 4 GB.
 
+### Voice mode in the chat (phase 2)
+
+`WS /chat/chats/{chat_id}/voice?lang=auto|ar|en` (`presentation/routes/chat/voice.py`) carries one
+conversation. The browser never talks to the speech service: the route relays the microphone to
+`/stt` and runs each utterance through the notebook's ordinary answer path.
+
+- **Who may connect.** The chat router's own checks guard it (`require_user`, `enforce_ownership`;
+  they take an `HTTPConnection` so they work for a WebSocket too). The route also refuses a
+  handshake whose `Origin` is another site (close code 4403), because the CSRF middleware sees
+  only HTTP requests. With voice mode off, or the service down or loading, it closes with 4503,
+  and the browser says why.
+- **One turn** (`application/services/voice/VoiceSession.py`):
+  - A `final` utterance is sent to the browser as `user`, stored as the question, and answered by
+    `ChatService.answer_stream(..., lang=<detected>, spoken=True)`. Retrieval, web search,
+    guardrails, citations and the stored transcript are the same as for a typed question.
+  - `spoken=True` skips the planner, so there are no `step` events and no complex path: each would
+    add a model call before the first word. It also adds `chat.spoken_style` to the system prompt:
+    two to four short sentences of plain prose, no markdown, and citation markers kept for the
+    transcript.
+  - The answer client is built with `thinking=False`, on `VOICE_CHAT_MODEL` when it is set, or the
+    notebook's own model otherwise.
+  - Answer events go to the browser in the chat's SSE shapes, so `chat.js` renders a voice turn
+    with the same code as a typed one.
+  - `SentenceBuffer` collects the deltas. Each finished sentence goes to `POST /tts` in the
+    language's chosen voice while the next is still being written. The audio reaches the browser
+    as an `audio` frame (sample rate and sentence), then binary 16-bit PCM cut on sample
+    boundaries.
+  - Only released deltas are spoken. With the output guard on, a withheld passage is never heard,
+    and the refusal is spoken instead.
+- **Barge-in.** `speech_start` while a turn is answering or speaking cancels it. The answer so far
+  is stored (shielded, as for Stop in typed chat), and the browser gets `interrupted`. The browser
+  stops playback as soon as `speech_start` arrives, and drops any audio still on the wire until the
+  next sentence's header. The Stop button sends `{"type": "interrupt"}` for the same effect.
+- **The browser** (`static/js/voice.js`, `voice_core.js`, `voice_worklet.js`):
+  - The microphone opens with echo cancellation, noise suppression and auto gain. An AudioWorklet
+    hands over about 40 ms blocks, which are averaged down to 16 kHz.
+  - Sentences are scheduled back to back on the Web Audio clock.
+  - With "Interrupt by talking" off, the microphone is not sent while an answer plays. That is for
+    speakers whose sound gets past echo cancellation and would interrupt the answer itself.
+  - **The orb** (`orbFrame` in `voice_core.js`, drawn on a canvas each animation frame).
+    - It reads two levels: an `AnalyserNode` on the microphone, and one on the gain node that
+      every spoken sentence plays through.
+    - The level follows whoever is talking: you while hearing (and, more quietly, while
+      listening), the model while speaking. It rises fast and falls slowly, so it pulses rather
+      than flickers.
+    - The hue says who it is: 212 for you, 272 for the model. The canvas eases toward it, so a
+      change of speaker fades rather than jumps.
+    - `flow` sets how fast the five cloud puffs orbit inside the sphere: a slow drift at rest,
+      faster with the level and while thinking. The canvas clips to the (gently rippling) circle,
+      paints a light-to-deep gradient, adds the puffs with `screen` blending, then shading and a
+      highlight so it reads as a sphere.
+    - With `prefers-reduced-motion`, the idle breathing, the rippling edge and the idle drift go,
+      but the orb still grows, more gently, and its clouds move only with whoever is talking.
+  - **The turns still land in the chat** under the stage (`chat.js` `answerTurn`). So writing
+    mode is just: close the session (an answer in progress is kept as text, as Stop does),
+    uncover the chat, and focus the composer.
+    - Typed questions then take the ordinary path.
+    - Going back to voice opens a new session on the same chat.
+- **The voice picker** reads `GET /chat/voices`, which is 503 when voice mode is off.
+  `GET /chat/chats/{id}` reports `voice_available`, and the microphone button shows only then.
+- **nginx** forwards the WebSocket upgrade on the app's location (`gateway.conf`), as it already
+  did for Grafana.
+
 ### In the app (`src/application/providers/speech/`)
 
 A provider family on the web search pattern:
-- `SpeechInterface`, with `LocalSpeechProvider` as its HTTP client: `health`, `voices`,
-  `speak` (an async context that streams the PCM) and `transcript_url`.
+- `SpeechInterface`, with `LocalSpeechProvider` as its client: `health`, `voices`, `speak` (an
+  async context that streams the PCM), and `transcribe` (an async context holding the `/stt`
+  WebSocket, through `websockets`). A service that is down or still loading raises
+  `SpeechUnavailableError`.
 - `SpeechFactory` builds it from `SPEECH_PROVIDER`, and `ProviderCache.speech()` keeps one per
   process.
-- `SPEECH_PROVIDER=""` leaves voice mode off. In phase 2, that also hides the microphone button.
+- `SPEECH_PROVIDER=""` leaves voice mode off and hides the microphone button.
 
 ## Settings
 
@@ -140,6 +303,7 @@ App (`env/.env.app`, `src/.env`):
 | `SPEECH_PROVIDER` | `""` (off) or `local` |
 | `SPEECH_URL` | `http://speech:8000` in Docker; `http://host.docker.internal:8090` for the host service |
 | `SPEECH_TIMEOUT_S` | for each call to the service |
+| `VOICE_CHAT_MODEL` | the model for voice turns; `""` uses the notebook's. A small one that fits the GPU beside Whisper (`local/gemma3:4b`) answers sooner |
 
 Speech service (its own environment):
 
@@ -171,13 +335,32 @@ Speech service (its own environment):
     Kokoro speaker ids, 404 and 422 errors, refusal while loading, and the transcript socket
   - one round trip with the real models (Kareem speaks, Whisper hears it back as Arabic), run
     when `SPEECH_TEST_MODELS_DIR` points at downloaded models
-- `tests/providers/test_speech_provider.py`: the app's client against `httpx.MockTransport`, the
-  factory and the provider cache.
+- `tests/providers/test_speech_provider.py`: the app's client against `httpx.MockTransport` and a
+  local `websockets` server (audio up, events down, a service that is down), the factory and the
+  provider cache.
+- `tests/voice/`:
+  - the sentence buffer (decimals, Arabic punctuation, short sentences, quotes) and typed-language
+    detection
+  - `VoiceSession` against a fake speech service: a final becomes a turn spoken sentence by
+    sentence, language and voice choice, barge-in keeping the partial answer, a new utterance
+    replacing a turn, guarded text never spoken, mute, a failed voice or answer not ending the
+    conversation
+  - the WebSocket against the real app: stored question and answer, PCM after each `audio` header,
+    `VOICE_CHAT_MODEL` with thinking off, the spoken style in the prompt, Arabic typed questions,
+    config, interrupt, voice off (4503), signed out, someone else's notebook, a foreign Origin
+    (4403), `/chat/voices` and `voice_available`
+- `tests/chatting/test_agentic_rag.py`: a spoken turn makes no planning call and asks for spoken
+  prose; a typed one does not.
+- `tests/frontend/voice_core.test.mjs`: resampling to 16 kHz, PCM decoding, the turn's event queue
+  (including abort), the status line's states, and the orb (colour per side, following only the
+  one talking, attack faster than release, breathing, reduced motion).
 - `speech/try_service.py` streams a WAV to a running service at real-time pace and prints each
   event with its timing. The latency figures above come from it.
 
 ## Diagrams
 
+[Voice conversation stories](../../software_engineering/1_user_stories/09_voice_conversation.png) ·
+[a spoken turn and barge-in](../../software_engineering/3_sequence_diagrams/voice_turn.png) ·
 [Speech service classes](../../software_engineering/4_class_diagrams/speech_service.png) ·
 [streaming transcript and spoken reply](../../software_engineering/3_sequence_diagrams/speech_streaming.png) ·
 [providers](../../software_engineering/4_class_diagrams/providers.png)
@@ -192,3 +375,11 @@ Speech service (its own environment):
 - The voices always run on the CPU. Kokoro on the GPU would need sherpa-onnx's CUDA build.
 - Whisper handles mixed Arabic and English in one utterance less well than either language
   alone.
+- The answer model sets the pace. Speech adds about 0.5 s on the GPU (several seconds on the CPU),
+  while a large model spilled out of the GPU can take far longer to write its first sentence: set
+  `VOICE_CHAT_MODEL` to a small one. A guardrail judge on the same single Ollama slot delays the
+  first released sentence too (`OLLAMA_NUM_PARALLEL`, or `GUARDRAIL_OUTPUT_MODEL`).
+- Barge-in acts on any 0.25 s of speech, so a cough can cut an answer short. On laptop speakers,
+  echo cancellation may not hide the answer from the microphone; use headphones or turn
+  "Interrupt by talking" off.
+- A picture or a `/memory` command is not a voice turn; it takes the typed path.

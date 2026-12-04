@@ -121,6 +121,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Tests and code quality | A suite that needs no network, model or database; Black and Ruff on commit | [16](docs/features/16_tests_and_code_quality.md) |
 | Evaluation and load | Ragas scores the running system's answers; Locust loads it with concurrent users | [17](docs/features/17_evaluation_and_load_testing.md) |
 | Web-search grounding | A notebook can add web pages (self-hosted SearXNG or Tavily) to its passages, cited as links | [18](docs/features/18_web_search_grounding.md) |
+| Voice conversation | Talk to a notebook in Arabic or English and hear the answer while it is written; barge-in, a voice picker, all local (Whisper, Piper, Kokoro) | [19](docs/features/19_voice_conversation.md) |
 
 **Not yet:** private Google Sheets, and the audio, slides, video and infographic tiles in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
 
@@ -199,10 +200,18 @@ for them to stream through the guardrail.
 
 ## Development
 
+Every build, run and test command is a make target (`make` lists them):
+
 ```bash
-python -m pytest -q                     # from the repository root
-node --test tests/frontend/*.test.mjs   # the UI's pure modules
+make install        # the uv environments: app, speech service, evals
+make check          # Black and Ruff, then the app, speech-service and frontend suites
+make build          # every Docker image;  make build-app  for the app alone
+make up             # start the stack;     make up-app     to recreate the app after a change
+make voice          # the speech service on the host GPU, for voice mode
 git config core.hooksPath .githooks     # Black and Ruff on commit, once per checkout
 ```
+
+Machine-specific settings (compose project name, ports another stack holds) go in a gitignored
+`Makefile.local`.
 
 More in [tests and code quality](docs/features/16_tests_and_code_quality.md).

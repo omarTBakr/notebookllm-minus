@@ -41,6 +41,8 @@
       <button class="icon-btn" id="btn-attach" type="button" data-i18n-title="attachImage" data-i18n-aria-label="attachImage"><svg class="ico" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-image"/></svg></button>
       <input type="file" id="attach-input" accept="image/png,image/jpeg,image/webp" hidden>
       <button class="icon-btn" id="btn-memory-search" type="button" aria-label="memory"><svg class="ico" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-note"/></svg></button>
+      {# Voice mode; hidden unless the server has it set up (voice_available). #}
+      <button class="icon-btn composer__voice" id="btn-voice" type="button" aria-pressed="false" data-i18n-title="voiceTalk" data-i18n-aria-label="voiceTalk" hidden><svg class="ico" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mic"/></svg></button>
       <button class="composer__send" id="btn-send" type="button" disabled aria-label="send"><svg class="ico" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-send"/></svg></button>
       {# Results of the memory-search button above: the facts closest to the
          current draft. Anchored to this box (not the footer around it), so
@@ -53,4 +55,56 @@
       </div>
     </div>
   </footer>
+
+  {# Voice mode (static/js/voice.js): the spoken conversation, over the chat.
+     The orb is blue and follows your voice while you talk, violet and follows
+     the model's while it answers, and breathes while it thinks. The turns
+     still land in the chat underneath, so writing mode shows them all. #}
+  <div class="voice-stage" id="voice-stage" data-status="off" hidden>
+    <div class="voice-stage__glow" aria-hidden="true"></div>
+    <header class="voice-stage__head">
+      <div class="voice-stage__where">
+        <span class="voice-stage__title" id="voice-title" dir="auto"></span>
+        <span class="voice-stage__chip" id="voice-sources"></span>
+      </div>
+      <span class="voice-stage__clock" id="voice-clock" aria-label="" hidden>00:00</span>
+    </header>
+    <div class="voice-stage__centre">
+      <canvas class="voice-orb" id="voice-orb" aria-hidden="true"></canvas>
+      <p class="voice-stage__status" id="voice-status" aria-live="polite"></p>
+      <div class="voice-stage__transcript" id="voice-transcript" aria-live="polite">
+        <p class="voice-line voice-line--previous" id="voice-line-previous" dir="auto" hidden></p>
+        <p class="voice-line voice-line--current" id="voice-line-current" dir="auto" hidden></p>
+      </div>
+      <div class="voice-stage__starters" id="voice-starters" hidden>
+        <span class="voice-stage__hint" data-i18n="voiceStartHint"></span>
+        <div class="voice-stage__chips">
+          <button type="button" class="voice-starter" data-i18n="voiceStarterSummary"></button>
+          <button type="button" class="voice-starter" data-i18n="voiceStarterFacts"></button>
+          <button type="button" class="voice-starter" data-i18n="voiceStarterQuiz"></button>
+        </div>
+      </div>
+    </div>
+    <div class="voice-stage__controls">
+      <button type="button" class="voice-btn" id="voice-mute" aria-pressed="false" data-i18n-title="voiceMute" data-i18n-aria-label="voiceMute"><svg class="ico" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-mic"/></svg></button>
+      <button type="button" class="voice-btn" id="voice-write" data-i18n-title="voiceWritingMode" data-i18n-aria-label="voiceWritingMode"><svg class="ico" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+      <details class="voice-stage__menu">
+        <summary class="voice-btn" data-i18n-title="voiceSettings" data-i18n-aria-label="voiceSettings"><svg class="ico" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-tune"/></svg></summary>
+        <div class="voice-stage__panel">
+          <label><span data-i18n="voiceLanguage"></span>
+            <select id="voice-lang">
+              <option value="auto" data-i18n="voiceLangAuto"></option>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <label><span data-i18n="voiceModel"></span><select id="voice-model"></select></label>
+          <label><span data-i18n="voiceArabicVoice"></span><select id="voice-ar"></select></label>
+          <label><span data-i18n="voiceEnglishVoice"></span><select id="voice-en"></select></label>
+          <label class="voice-stage__check" data-i18n-title="voiceBargeInHint"><input type="checkbox" id="voice-barge-in"> <span data-i18n="voiceBargeIn"></span></label>
+        </div>
+      </details>
+      <button type="button" class="voice-btn voice-btn--end" id="voice-end" data-i18n-title="voiceEnd" data-i18n-aria-label="voiceEnd"><svg class="ico" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+  </div>
 </section>

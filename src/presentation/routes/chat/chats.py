@@ -85,6 +85,11 @@ async def get_chat(chat_id: str, http_request: Request):
             # Whether the server has a search backend at all (WEB_SEARCH_PROVIDER):
             # without one the toggle is shown disabled.
             "web_search_available": bool((settings.WEB_SEARCH_PROVIDER or "").strip()),
+            # Whether voice mode is set up (SPEECH_PROVIDER): without it there
+            # is no microphone button.
+            "voice_available": bool((settings.SPEECH_PROVIDER or "").strip()),
+            # The global guardrails switch (every notebook, every user).
+            "guardrails_enabled": await deps.guardrails_enabled(http_request),
             "highlight_color": chat.highlight_color,
             "excluded_assets": chat.excluded_assets,
             "created_at": chat.created_at.isoformat(),

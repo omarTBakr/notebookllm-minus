@@ -133,7 +133,15 @@ abstract class SpeechInterface {
   +health(): dict
   +voices(): VoiceCatalog
   +speak(text, voice, lang, speed): async ctx SpokenAudio
+  +transcribe(lang): async ctx TranscriptStream
   +transcript_url(lang): str
+}
+abstract class TranscriptStream {
+  +send_audio(pcm: bytes)
+  +set_lang(lang)
+  +end()
+  +events(): AsyncIterator[dict]
+  ' speech_start, partial, final, discarded, error
 }
 class VoiceCatalog <<dataclass>> {
   +voices: list[Voice]
@@ -162,6 +170,7 @@ SpeechInterface <|-- LocalSpeechProvider
 SpeechInterface ..> VoiceCatalog
 VoiceCatalog o-- Voice
 SpeechInterface ..> SpokenAudio
+SpeechInterface ..> TranscriptStream
 SpeechFactory ..> SpeechInterface : builds (None when off)
 ProviderCache --> SpeechFactory : speech()
 @enduml

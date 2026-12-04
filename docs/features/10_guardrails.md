@@ -50,11 +50,30 @@ passage stops the stream, and the reader keeps what had already passed.
 worker's prefetch must be at least `GUARDRAIL_BATCH_SIZE` or a batch never fills; `acks_late` is
 off, because a check is short and safe to lose.
 
+## The switch in chat settings
+
+Chat settings has a **Safety checks (guardrails)** switch. It is global: one value for every
+notebook and every user, and any signed-in user can flip it (there is no admin role).
+
+- It is stored in the database, in the `app_settings` table (migration `0014_app_settings`; a
+  collection of the same name on Mongo), under the key `guardrails_enabled`.
+- Until someone flips it, `GUARDRAILS_ENABLED` from `.env` decides. The API says which one is in
+  force: `GET /chat/app-settings` returns `{"guardrails_enabled": …, "source": "db" | "env"}`, and
+  `PUT /chat/app-settings {"guardrails_enabled": false}` changes it.
+- Each answer reads it (typed: `routes/chat/messages.py`; spoken: per turn in
+  `routes/chat/voice.py`), through `AppSettingsService` with a 5 s per-process cache. So other
+  uvicorn workers follow a change within 5 s, and the worker that made it follows at once.
+- **Off answers faster.** Nothing checks the question before retrieval, and the answer streams
+  without waiting on a verdict per passage. On this machine (2026-12-04) a spoken answer started
+  4.3–5.8 s after the question with them off, and 16–29 s with them on. Each change is logged at
+  INFO with the user's id.
+- The guard workers keep running either way; they only judge what they are sent.
+
 ## Settings
 
 | Setting | Does what |
 | --- | --- |
-| `GUARDRAILS_ENABLED` | both stages on or off |
+| `GUARDRAILS_ENABLED` | both stages on or off, until the switch in chat settings is used (then the stored value wins) |
 | `GUARDRAIL_INPUT_MODEL` / `GUARDRAIL_OUTPUT_MODEL` | provider-qualified ids; unset uses `GENERATION_MODEL_ID`. Thinking is always off |
 | `GUARDRAIL_BATCH_SIZE` / `GUARDRAIL_BATCH_MAX_WAIT_S` | the N and the T of the micro-batch |
 | `GUARDRAIL_TIMEOUT_S` | how long the API waits for a verdict |
@@ -65,7 +84,8 @@ off, because a check is short and safe to lose.
 
 ## Tests
 
-`tests/guardrails/test_guardrails.py`, `test_guardrail_integration.py` (a real in-process worker).
+`tests/guardrails/test_guardrails.py`, `test_guardrail_integration.py` (a real in-process worker),
+`tests/api/test_app_settings.py` (the global switch: env fallback, stored value, cache, API).
 
 ## Diagrams
 

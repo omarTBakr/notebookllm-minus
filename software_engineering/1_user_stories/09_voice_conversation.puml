@@ -1,0 +1,70 @@
+@startuml
+!include ../_style.iuml
+title Epic 9 — Voice conversation (Arabic and English)
+
+rectangle "Talking to a notebook" {
+  card US9_1 [
+    **US-9.1  Ask by talking**
+    As a //reader//, I want to press the microphone and ask my question out loud,
+    so that I can study hands-free.
+    ----
+    * The chat is covered by an orb of drifting clouds: blue and swelling with my voice while I talk,
+      violet and pulsing with the model's while it answers, breathing while it thinks.
+    * What I am saying appears live while I say it (on the GPU), and as a question in the chat when I stop.
+    * Arabic and English are told apart per utterance; I can pin one in the voice settings.
+    * Whisper large-v3-turbo runs on this machine: nothing I say leaves it.
+  ]
+  card US9_2 [
+    **US-9.2  Hear the answer as it is written**
+    As a //reader//, I want the answer spoken sentence by sentence while the text streams,
+    so that I am not waiting for the whole answer before hearing anything.
+    ----
+    * The answer goes through the same retrieval, web search, guardrails and citations as a typed one.
+    * Voice turns skip the planner and ask for a few short spoken sentences.
+    * Citation markers are shown in the transcript, not read aloud.
+    * Only text the output guard has released is spoken.
+  ]
+  card US9_3 [
+    **US-9.3  Interrupt**
+    As a //reader//, I want to talk over the answer to stop it,
+    so that a conversation feels like one.
+    ----
+    * Playback stops the moment the server hears speech; the answer stops too.
+    * What was said before the interruption stays in the transcript.
+    * The Stop button does the same; "Interrupt by talking" can be turned off for laptop speakers.
+  ]
+  card US9_4 [
+    **US-9.4  Type and talk in the same thread**
+    As a //reader//, I want to type a question while voice mode is on, and keep reading the same transcript,
+    so that I can switch between voice and keyboard whenever it suits me.
+    ----
+    * A typed question in voice mode is answered aloud, in the language it is written in.
+    * Spoken questions are marked with a microphone; everything is stored like a typed turn.
+  ]
+  card US9_5 [
+    **US-9.5  Choose the voices**
+    As a //reader//, I want to pick the Arabic and the English voice I like,
+    so that the answers sound right to me.
+    ----
+    * Arabic: Kareem, Miro, Dii (Piper). English: Lessac (Piper) and seven Kokoro speakers, marked "slower on CPU".
+    * Chosen in the voice settings, kept in this browser, and used from the next sentence.
+  ]
+  card US9_7 [
+    **US-9.7  Switch between voice and writing**
+    As a //reader//, I want to drop into writing mode at any point and come back to voice,
+    so that I can read back or type when speaking is not convenient.
+    ----
+    * Writing mode stops the voice and shows the whole conversation written out.
+    * I can carry on typing in the same thread; answers come back as text.
+    * The microphone takes me back to the spoken conversation, which knows the typed turns.
+  ]
+  card US9_6 [
+    **US-9.6  Only where it is set up**
+    As an //operator//, I want voice mode to appear only when the speech service is configured,
+    so that a deployment without it shows no microphone that cannot work.
+    ----
+    * SPEECH_PROVIDER="" hides the button; "local" uses the speech service at SPEECH_URL.
+    * VOICE_CHAT_MODEL can name a smaller, faster answer model for voice turns.
+  ]
+}
+@enduml

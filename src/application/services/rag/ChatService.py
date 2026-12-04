@@ -68,9 +68,7 @@ class ChatService(BaseService):
         # model asked for JSON leaves `content` empty and puts everything in
         # `reasoning_content`, which fails validation on every retry; and a
         # sub-answer gains nothing from a scratchpad nobody sees but latency.
-        # Only a hosted (OpenAI-compatible) model honours that; a local Ollama
-        # reasoning model thinks anyway (see GENERATION_THINKING), which is why
-        # AGENTIC_SUBANSWER_MAX_TOKENS leaves room for thinking.
+        # Ollama models honour it too (think=false; see GENERATION_THINKING).
         # None falls back to generation_client, which suits a test;
         # dependencies.chat_service always supplies a dedicated one.
         self.planner_client = planner_client or generation_client
@@ -474,8 +472,14 @@ class ChatService(BaseService):
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None = None,
         link_lookup: Callable[[list[dict]], Awaitable[list[dict]]] | None = None,
         web_search: bool = False,
+        spoken: bool = False,
     ) -> AsyncIterator[dict]:
         """Yield the answer as a sequence of events.
+
+        *spoken* is a voice turn (presentation/routes/chat/voice.py): the
+        answer is read aloud as it streams, so it skips the planner (one
+        grounded pass, no ``step`` events) and asks for a few short sentences
+        of plain prose (chat.spoken_style).
 
         *web_search* is the notebook's "Ground with web search" setting. With
         a backend configured, web pages join the passages (after the
@@ -553,7 +557,9 @@ class ChatService(BaseService):
 
         plan: QueryPlan | None = None
         if grounded or use_web:
-            plan = await self._plan(searched, lang, history)
+            # A voice turn waits on its first sentence: the planning call and
+            # the complex path's sub-answers would each add a model call.
+            plan = fallback_plan(searched) if spoken else await self._plan(searched, lang, history)
             # A picture to look up is never small talk, whatever the words were.
             if plan.intent == "chitchat" and image is None:
                 grounded = use_web = False
@@ -591,6 +597,8 @@ class ChatService(BaseService):
             hits = hits + await self._web_hits(plan.standalone_query if planned else searched, lang)
 
         system_prompt, user_prompt = self.build_prompt(question, hits, memory_hits, lang)
+        if spoken:
+            system_prompt += "\n\n" + parser.get("chat", "spoken_style")
 
         pictures, labels = await self._pictures(parser, hits, None, image, image_lookup)
         if labels:

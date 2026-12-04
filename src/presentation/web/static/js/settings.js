@@ -25,6 +25,7 @@ function setDisabled(disabled) {
   CONTROLS.forEach((id) => { const el = $(id); if (el) el.disabled = disabled; });
   // Enabled again only by fill(), and only when the server can search.
   if (disabled && $("web-search")) $("web-search").disabled = true;
+  if ($("guardrails")) $("guardrails").disabled = disabled;
 
   // A picker is a div; the button inside it is the thing that disables.
   PICKERS.forEach((id) => {
@@ -459,6 +460,9 @@ function mergeCatalogue(partial) {
   if (state.notebook) showFor(state.notebook);
 }
 
+/** The chat models the app can use (as discovered so far), for the voice model picker. */
+export const chatModels = () => catalogue?.chat ?? [];
+
 export async function loadCatalogue() {
   catalogue = null;
   loadedSources.clear();
@@ -521,6 +525,8 @@ export function showFor(notebook) {
   $("highlight-color").value = notebook.highlight_color ?? "#ffff00";
 
   $("web-search").checked = Boolean(notebook.web_search);
+  // Global, not per notebook: the same value in every notebook's settings.
+  $("guardrails").checked = Boolean(notebook.guardrails_enabled);
 
   setDisabled(false);
   // Only switchable when the server has a search backend (WEB_SEARCH_PROVIDER).
@@ -531,6 +537,21 @@ export function showFor(notebook) {
 }
 
 // --- saving -------------------------------------------------------------------
+
+
+/** The guardrails switch is app-wide (every notebook, every user), so it is
+ * saved on its own endpoint rather than with the notebook's settings. */
+async function saveGuardrails(box) {
+  try {
+    const result = await api.setAppSettings({ guardrails_enabled: box.checked });
+    if (state.notebook) state.notebook.guardrails_enabled = result.guardrails_enabled;
+    box.checked = result.guardrails_enabled;
+    status(t(result.guardrails_enabled ? "guardrailsOn" : "guardrailsOff"));
+  } catch (error) {
+    box.checked = !box.checked;
+    status(error.message);
+  }
+}
 
 async function saveSettings(patch) {
   if (!state.notebook) return;
@@ -721,6 +742,7 @@ export function bindSettings() {
   bindSlider("overlap-size", "overlap-value", "overlap_size");
   bindColor("highlight-color", "highlight_color");
   $("web-search").addEventListener("change", (event) => saveSettings({ web_search: event.target.checked }));
+  $("guardrails").addEventListener("change", (event) => saveGuardrails(event.target));
 
   document.querySelectorAll(".btn--lang").forEach((btn) => {
     btn.addEventListener("click", () => {

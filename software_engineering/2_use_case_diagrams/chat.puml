@@ -9,6 +9,7 @@ actor "Output guard model" as gout <<system>>
 actor "Answer model" as llm <<system>>
 actor "Reranker (llama.cpp)" as tei <<system>>
 actor "Web search\n(SearXNG or Tavily)" as web <<system>>
+actor "Speech service\n(Whisper, Piper, Kokoro)" as speech <<system>>
 
 rectangle "Chat" {
   usecase "Ask a question" as UC_ask
@@ -27,12 +28,19 @@ rectangle "Chat" {
   usecase "Withhold the rest" as UC_withhold
   usecase "Open a citation" as UC_cite
   usecase "Stop / copy / save the answer" as UC_actions
+  usecase "Talk to the notebook\n(voice mode)" as UC_voice
+  usecase "Transcribe the utterance\n(live, then final)" as UC_stt
+  usecase "Speak the answer\nsentence by sentence" as UC_tts
+  usecase "Interrupt by talking\n(barge-in)" as UC_barge
+  usecase "Choose the voices" as UC_voices
 }
 
 reader --> UC_ask
 reader --> UC_cite
 reader --> UC_actions
 reader --> UC_webtoggle
+reader --> UC_voice
+reader --> UC_voices
 
 UC_ask ..> UC_gin : <<include>>
 UC_refuse .> UC_gin : <<extend>>\n[flagged]
@@ -46,6 +54,10 @@ UC_parts ..> UC_synth : <<include>>
 UC_ask ..> UC_stream : <<include>>
 UC_stream ..> UC_gout : <<include>>
 UC_withhold .> UC_gout : <<extend>>\n[flagged]
+UC_voice ..> UC_stt : <<include>>
+UC_voice ..> UC_ask : <<include>>\n[spoken: no planner]
+UC_voice ..> UC_tts : <<include>>
+UC_barge .> UC_tts : <<extend>>\n[speech heard]
 
 UC_gin --> gin
 UC_gout --> gout
@@ -54,4 +66,6 @@ UC_parts --> llm
 UC_stream --> llm
 UC_rerank --> tei
 UC_web --> web
+UC_stt --> speech
+UC_tts --> speech
 @enduml

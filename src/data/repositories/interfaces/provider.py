@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+from .app_settings_repository import AppSettingsRepository
 from .artifact_repository import ArtifactRepository
 from .asset_repository import AssetRepository
 from .auth_session_repository import AuthSessionRepository
@@ -45,6 +46,11 @@ class DbProvider(ABC):
 
     @abstractmethod
     def auth_sessions(self) -> AuthSessionRepository:
+        pass
+
+    @abstractmethod
+    def app_settings(self) -> AppSettingsRepository:
+        """Settings for the whole app (the global guardrails switch)."""
         pass
 
     @abstractmethod

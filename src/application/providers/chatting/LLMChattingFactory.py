@@ -78,7 +78,10 @@ class LLMChattingFactory:
         if chosen is LLMChattingProvider.OLLAMA:
             # Local: a host to reach, no key to check.
             kwargs["base_url"] = self.settings.ollama_base_url
-            kwargs["thinking"] = _thinking_flag(self.settings.GENERATION_THINKING)
+            # A caller's thinking=False (guards, planner, voice) wins over the
+            # .env default, and Ollama is sent think=false for it.
+            override = self.settings.CHAT_THINKING_OVERRIDE
+            kwargs["thinking"] = override if override is not None else _thinking_flag(self.settings.GENERATION_THINKING)
             # None unless a caller asked for a window, in which case the
             # provider omits the option and Ollama keeps its own default.
             kwargs["num_ctx"] = self.settings.OLLAMA_NUM_CTX

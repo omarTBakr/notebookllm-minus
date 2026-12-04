@@ -4,12 +4,52 @@ Nothing said or heard leaves the machine. The service answers HTTP for voices
 and spoken replies, and a WebSocket for the live transcript.
 """
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
 
-from .SpeechInterface import SpeechInterface, SpokenAudio, Voice, VoiceCatalog
+from shared.exceptions import SpeechUnavailableError
+
+from .SpeechInterface import (
+    SpeechInterface,
+    SpokenAudio,
+    TranscriptStream,
+    Voice,
+    VoiceCatalog,
+)
+
+
+class _SocketTranscript(TranscriptStream):
+    """The speech service's /stt WebSocket: binary PCM frames up, JSON events down."""
+
+    def __init__(self, socket) -> None:
+        self._socket = socket
+
+    async def send_audio(self, pcm: bytes) -> None:
+        await self._socket.send(pcm)
+
+    async def set_lang(self, lang: str | None) -> None:
+        await self._socket.send(json.dumps({"type": "lang", "lang": lang if lang in ("ar", "en") else "auto"}))
+
+    async def end(self) -> None:
+        await self._socket.send(json.dumps({"type": "end"}))
+
+    async def events(self) -> AsyncIterator[dict]:
+        from websockets.exceptions import ConnectionClosed
+
+        try:
+            async for message in self._socket:
+                if isinstance(message, str):
+                    yield json.loads(message)
+        except ConnectionClosed:
+            pass
+        # 1013: the service accepted the socket but is still loading its
+        # models. Said out loud, rather than a transcript that just stops.
+        close = getattr(self._socket, "close_code", None)
+        if close == 1013:
+            yield {"type": "error", "detail": "The speech service is still loading."}
 
 
 class LocalSpeechProvider(SpeechInterface):
@@ -61,6 +101,19 @@ class LocalSpeechProvider(SpeechInterface):
                     voice=response.headers.get("x-voice", voice or ""),
                     chunks=response.aiter_bytes(),
                 )
+
+    @asynccontextmanager
+    async def transcribe(self, lang: str | None = None) -> AsyncIterator[TranscriptStream]:
+        from websockets.asyncio.client import connect
+        from websockets.exceptions import InvalidHandshake
+
+        try:
+            socket = await connect(self.transcript_url(lang), open_timeout=self.timeout, max_size=2**20)
+        except (OSError, TimeoutError, InvalidHandshake) as exc:
+            # Down, or up but still loading its models (it refuses with 1013).
+            raise SpeechUnavailableError(f"The speech service is not accepting transcripts: {exc}") from exc
+        async with socket:
+            yield _SocketTranscript(socket)
 
     def transcript_url(self, lang: str | None = None) -> str:
         ws = "wss" + self.base_url[5:] if self.base_url.startswith("https") else "ws" + self.base_url[4:]

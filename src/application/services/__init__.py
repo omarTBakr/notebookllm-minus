@@ -19,7 +19,7 @@ one flat directory.
 
 from .account import AccessService, AuthService, UserService
 from .conversation import ConversationService, FetchQueue, MessageService, SourceService
-from .core import BaseService, IdempotencyService
+from .core import AppSettingsService, BaseService, IdempotencyService
 from .ingest import (
     AssetIngestService,
     DataService,
@@ -51,6 +51,7 @@ from .studio import (
 )
 
 __all__ = [
+    "AppSettingsService",
     "ArtifactService",
     "AssetIngestService",
     "BaseService",

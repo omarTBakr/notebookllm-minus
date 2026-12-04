@@ -395,8 +395,8 @@ class Settings(BaseSettings):
     # default alone and is right for chat; False turns a reasoning model's
     # scratchpad off. ProviderCache injects it for callers that need a plain
     # answer rather than a monologue -- see OpenAIChatProvider.thinking.
-    # OpenAI-compatible providers only: an Ollama model ignores it and follows
-    # GENERATION_THINKING (see there).
+    # On Ollama it replaces GENERATION_THINKING for that client, and False is
+    # sent as think=false.
     CHAT_THINKING_OVERRIDE: bool | None = None
 
     # --- generation ----------------------------------------------------------
@@ -409,13 +409,13 @@ class Settings(BaseSettings):
     # Ask the model to expose its reasoning. Ollama-only; ignored elsewhere,
     # and dropped automatically if the model doesn't support it.
     #
-    # On Ollama this is the only thinking switch, and it can only turn thinking
-    # *on*: true or a level sends `think`, while false sends nothing, which
-    # leaves the model's own default -- and a reasoning model such as
-    # gemma4:e4b thinks by default. The per-call thinking=False that ProviderCache
-    # accepts (CHAT_THINKING_OVERRIDE below) never reaches an Ollama model. So
-    # every token cap on a local reasoning model must leave room for thinking.
-    # Kept this way deliberately: thinking is on for answer quality.
+    # On Ollama it is sent as `think` (true, false or a level). It is the
+    # default for typed answers; the calls nobody reads as they stream (guards,
+    # planner, voice, captions, memory) ask for thinking=False through
+    # ProviderCache, and that reaches Ollama as think=false. Until 2026-12-04
+    # false sent nothing, and gemma4:e4b, which thinks by default, spent ~700
+    # hidden tokens on every guard verdict (12.6 s instead of 1.4 s).
+    # Thinking stays on for typed answers, for quality.
     GENERATION_THINKING: ThinkingLevel = ThinkingLevel.TRUE
 
     # --- embedding -----------------------------------------------------------
@@ -508,6 +508,18 @@ class Settings(BaseSettings):
     SPEECH_PROVIDER: str = ""
     SPEECH_URL: str = "http://speech:8000"
     SPEECH_TIMEOUT_S: float = 30.0
+    # How long a voice session waits for a speech service that is still
+    # loading its models (Whisper and the voices take tens of seconds after it
+    # starts). The browser shows "warming up" meanwhile.
+    SPEECH_WARMUP_WAIT_S: float = 90.0
+    # The model that answers voice turns for a client that does not choose;
+    # the app's voice settings send their own choice ("Same as the notebook"
+    # by default), which wins. "" uses the notebook's own. Voice
+    # waits on the first sentence, so a small model that fits the GPU beside
+    # Whisper makes the conversation feel live. With guardrails on, use the
+    # guard model (the default, e.g. local/gemma4:e4b): a different one makes
+    # Ollama swap models on every turn.
+    VOICE_CHAT_MODEL: str = ""
 
     # --- reranking -----------------------------------------------------------
     # A cross-encoder re-scores the vector hits before the best top_k reach the

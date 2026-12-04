@@ -106,8 +106,22 @@ async def model_has_vision(chat) -> bool:
     return await has_vision(getattr(chat, "generation_model", None))
 
 
-def chat_service(request: Request, chat=None, vision: bool = False) -> ChatService:
+def chat_service(
+    request: Request,
+    chat=None,
+    vision: bool = False,
+    model: str | None = None,
+    thinking: bool | None = None,
+    guardrails_on: bool = False,
+) -> ChatService:
     """Answering stack, using the chat's own models when it names them.
+
+    *guardrails_on* is the global switch, read by the async caller with
+    ``await guardrails_enabled(request)`` (it lives in the database).
+
+    *model* overrides the chat's answer model and *thinking* the answer
+    client's reasoning switch: a voice turn passes VOICE_CHAT_MODEL and
+    thinking=False, since nobody reads a scratchpad that is not spoken.
 
     Falls back to the .env defaults per field, so a chat that only overrides
     its chat model still embeds with the configured one.
@@ -137,11 +151,11 @@ def chat_service(request: Request, chat=None, vision: bool = False) -> ChatServi
         memory_controller = None
 
     # Both clients get a window that holds a grounded prompt: see CHAT_NUM_CTX.
-    model = getattr(chat, "generation_model", None)
+    model = model or getattr(chat, "generation_model", None)
     num_ctx = get_settings().CHAT_NUM_CTX
 
     return ChatService(
-        generation_client=request.app.providers.chatting(model, num_ctx=num_ctx),
+        generation_client=request.app.providers.chatting(model, num_ctx=num_ctx, thinking=thinking),
         nlp_controller=nlp_service(request, chat),
         memory_controller=memory_controller,
         planner_client=request.app.providers.chatting(model, num_ctx=num_ctx, thinking=False),
@@ -149,8 +163,42 @@ def chat_service(request: Request, chat=None, vision: bool = False) -> ChatServi
         image_index=image_index_service(request),
         vision=vision,
         web_search=web_search_service(request),
-        **guardrails(request, chat),
+        **guardrails(request, chat, guardrails_on),
     )
+
+
+async def warm_voice_models(request: Request, chat=None, model: str | None = None) -> None:
+    """Load the voice answer model and the embedder before the first question.
+
+    Called when a voice session opens, so a local model loads while the user
+    says their first sentence. Best effort: a failure only means the first
+    answer loads them itself.
+    """
+    import asyncio
+
+    from shared.utils import get_logger, get_settings
+
+    logger = get_logger(__name__)
+    settings = get_settings()
+    providers = request.app.providers
+    model = model or getattr(chat, "generation_model", None)
+    try:
+        await asyncio.gather(
+            providers.chatting(model, num_ctx=settings.CHAT_NUM_CTX, thinking=False).warm(),
+            providers.embedding(getattr(chat, "embedding_model", None)).embed(["warm up"]),
+        )
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - see the docstring
+        logger.info("Voice: warming the models failed (%s); the first answer will load them", exc)
+
+
+def speech(request: Request):
+    """The speech backend for voice mode, or None when SPEECH_PROVIDER is off.
+
+    Takes a Request or the voice route's WebSocket: only ``.app`` is read.
+    """
+    return request.app.providers.speech()
 
 
 def web_search_service(request: Request):
@@ -161,8 +209,23 @@ def web_search_service(request: Request):
     return WebSearchService(backend) if backend is not None else None
 
 
-def guardrails(request: Request, chat=None) -> dict:
+def app_settings(request: Request):
+    """The app-wide settings (the global guardrails switch), cached per process."""
+    from application.services import AppSettingsService
+
+    cache = request.app.__dict__.setdefault("_app_settings_cache", {})
+    return AppSettingsService(request.app.db.app_settings(), cache)
+
+
+async def guardrails_enabled(request: Request) -> bool:
+    """The global guardrails switch: chat settings' value, else GUARDRAILS_ENABLED."""
+    return await app_settings(request).guardrails_enabled()
+
+
+def guardrails(request: Request, chat=None, enabled: bool = False) -> dict:
     """The input and output guardrails for one answer, or nothing when off.
+
+    *enabled* is the global switch (see guardrails_enabled).
 
     Built per request because each carries the chat's language for its refusal
     text. The dispatcher is the app's own when it has one (tests set an
@@ -172,7 +235,7 @@ def guardrails(request: Request, chat=None) -> dict:
     from shared.utils import get_settings
 
     settings = get_settings()
-    if not settings.GUARDRAILS_ENABLED:
+    if not enabled:
         return {}
 
     from application.guardrails import (

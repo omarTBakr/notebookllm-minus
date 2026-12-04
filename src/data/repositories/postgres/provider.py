@@ -22,6 +22,7 @@ from shared.exceptions import DbConnectionError
 from shared.utils import get_logger
 from shared.utils.config import Settings
 
+from ..interfaces.app_settings_repository import AppSettingsRepository
 from ..interfaces.artifact_repository import ArtifactRepository
 from ..interfaces.asset_repository import AssetRepository
 from ..interfaces.auth_session_repository import AuthSessionRepository
@@ -36,6 +37,7 @@ from ..interfaces.session_repository import SessionRepository
 from ..interfaces.task_repository import TaskRepository
 from ..interfaces.user_repository import UserRepository
 from ..interfaces.vector_repository import VectorRepository
+from .app_settings_repository import PostgresAppSettingsRepository
 from .artifact_repository import PostgresArtifactRepository
 from .asset_repository import PostgresAssetRepository
 from .auth_session_repository import PostgresAuthSessionRepository
@@ -149,6 +151,9 @@ class PostgresProvider(DbProvider):
 
     def auth_sessions(self) -> AuthSessionRepository:
         return PostgresAuthSessionRepository(self._sessions())
+
+    def app_settings(self) -> AppSettingsRepository:
+        return PostgresAppSettingsRepository(self._sessions())
 
     def personal_user_info(self) -> PersonalUserInfoRepository:
         return PostgresPersonalUserInfoRepository(self._sessions())

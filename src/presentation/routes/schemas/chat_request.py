@@ -115,6 +115,12 @@ class SetModelsRequest(BaseModel):
     embedding_model: str | None = Field(None, max_length=200)
 
 
+class AppSettingsRequest(BaseModel):
+    """The app-wide settings a signed-in user can change (see routes/chat/app_settings)."""
+
+    guardrails_enabled: bool
+
+
 class ChatSettingsRequest(BaseModel):
     """Body for PATCH /chat/chats/{chat_id}/settings.
 

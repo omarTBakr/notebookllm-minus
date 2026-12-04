@@ -53,6 +53,16 @@ class OllamaChatProvider(LLMChattingInterface):
 
         self.client = AsyncClient(host=base_url)
 
+    async def warm(self) -> None:
+        """Ask Ollama to load the model now, with the same num_ctx the answers use.
+
+        An empty prompt loads the model and generates nothing. The window must
+        match: a different num_ctx would load it once here and again for the
+        first answer.
+        """
+        options = {"num_ctx": self.num_ctx} if self.num_ctx is not None else {}
+        await self.client.generate(model=self.model_id, prompt="", options=options)
+
     def _options(self, max_tokens: int, temperature: float) -> dict:
         """The `options` payload for one call.
 
@@ -72,16 +82,17 @@ class OllamaChatProvider(LLMChattingInterface):
 
         # Ollama takes the system turn inline, so the neutral format arrives
         # ready to send.
+        request = {
+            "model": self.model_id,
+            "messages": self._ollama_messages(messages),
+            # Generation knobs live under `options`, and the token cap is
+            # called num_predict rather than max_tokens.
+            "options": self._options(max_tokens, temperature),
+            # None leaves free-form text; a schema constrains every token.
+            "format": json_schema,
+        }
         try:
-            response = await self.client.chat(
-                model=self.model_id,
-                messages=self._ollama_messages(messages),
-                # Generation knobs live under `options`, and the token cap is
-                # called num_predict rather than max_tokens.
-                options=self._options(max_tokens, temperature),
-                # None leaves free-form text; a schema constrains every token.
-                format=json_schema,
-            )
+            response = await self._chat_with_think(request, self._think())
 
         except Exception as exc:
             raise LLMProviderError(
@@ -100,29 +111,34 @@ class OllamaChatProvider(LLMChattingInterface):
 
         return text
 
-    async def _open_stream(self, messages: list[dict], options: dict, think):
-        """Start the stream, dropping `think` if the model rejects it.
+    def _think(self):
+        """The `think` value to send: the configured one, or None once the model refused it."""
+        return self.thinking if getattr(self, "_thinking_supported", True) else None
+
+    async def _chat_with_think(self, request: dict, think):
+        """One chat call with `think`, retried once without it if the model rejects it.
+
+        False is sent too, not left out: a reasoning model such as gemma4:e4b
+        thinks by default, so leaving the flag out cost every guard verdict
+        ~700 hidden tokens (12.6 s instead of 1.4 s, measured 2026-12-04).
 
         Whether a model reasons is a property of the model, not of the config,
         and Ollama errors rather than ignoring the flag. Retrying once without
         it means switching to a non-reasoning model needs no .env change.
         """
-        request = {
-            "model": self.model_id,
-            "messages": self._ollama_messages(messages),
-            "stream": True,
-            "options": options,
-        }
-
-        if not think:
+        if think is None:
             return await self.client.chat(**request)
 
         try:
             return await self.client.chat(think=think, **request)
 
         except Exception as exc:
+            # Only a refusal of the flag itself ("does not support thinking");
+            # a dead host or a bad request is not a reason to stop thinking.
+            if "think" not in str(exc).lower():
+                raise
             self.logger.info(
-                "Model %r rejected think=%r (%s); streaming without it",
+                "Model %r rejected think=%r (%s); calling it without",
                 self.model_id,
                 think,
                 str(exc)[:120],
@@ -130,14 +146,22 @@ class OllamaChatProvider(LLMChattingInterface):
             self._thinking_supported = False
             return await self.client.chat(**request)
 
+    async def _open_stream(self, messages: list[dict], options: dict, think):
+        """Start the stream (see _chat_with_think for how `think` is sent)."""
+        request = {
+            "model": self.model_id,
+            "messages": self._ollama_messages(messages),
+            "stream": True,
+            "options": options,
+        }
+        return await self._chat_with_think(request, think)
+
     async def _stream_text(self, messages: list[dict], max_tokens: int, temperature: float) -> AsyncIterator[dict]:
 
         options = self._options(max_tokens, temperature)
 
-        think = self.thinking if getattr(self, "_thinking_supported", True) else False
-
         try:
-            stream = await self._open_stream(messages, options, think)
+            stream = await self._open_stream(messages, options, self._think())
 
             async for part in stream:
                 # Reasoning models fill `thinking` before they fill `content`.

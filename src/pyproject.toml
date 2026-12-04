@@ -30,6 +30,9 @@ dependencies = [
     "jinja2>=3.1",              # FastAPI's Jinja2Templates, for web/templates/
     "httpx>=0.27",              # direct: ModelController / NLPController probes
     "aiofiles>=25.1.0",
+    # Voice mode: the app relays the microphone to the speech service's /stt
+    # WebSocket (application/providers/speech/LocalSpeechProvider.py).
+    "websockets>=14",
     # --- observability ---
     # Metrics are scraped from /metrics; the instrumentator supplies the HTTP
     # RED signals, prometheus-client the app-specific collectors in

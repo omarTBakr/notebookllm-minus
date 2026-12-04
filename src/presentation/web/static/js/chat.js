@@ -435,6 +435,22 @@ function stoppedNote() {
   return note;
 }
 
+/** The microphone shown next to "You" on a spoken question. */
+function spokenMark() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "ico msg__spoken");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", "#i-mic");
+  svg.append(use);
+  return svg;
+}
+
 /** Send a question and stream the answer into a new bubble.
  *
  * `isCommand` marks a reply that isn't really an answer — `/memory`'s ack is
@@ -445,8 +461,33 @@ function stoppedNote() {
  * are skipped for it.
  */
 export async function ask(chatId, text, { onDone, isCommand = false, image = null } = {}) {
+  await answerTurn(
+    text,
+    (signal) => api.streamMessage(chatId, text, { signal, image: image?.dataUrl }),
+    { onDone, isCommand, image },
+  );
+}
+
+/** One question and its streamed answer, from any source of answer events.
+ *
+ * *openEvents(signal)* returns the async iterable of meta/delta/... events:
+ * the SSE stream for a typed question, or a voice turn's frames from the
+ * voice socket (voice.js). Aborting *controller* (the Stop button) ends it
+ * with an AbortError either way, and the partial answer is kept.
+ */
+export async function answerTurn(
+  text,
+  openEvents,
+  { onDone, isCommand = false, image = null, controller = new AbortController(), spoken = false } = {},
+) {
   const question = bubble("user");
   question.body.textContent = text;
+  if (spoken) {
+    // A spoken question may be in either language, whatever the page's.
+    question.body.dir = "auto";
+    question.wrap.classList.add("msg--spoken");
+    question.wrap.querySelector(".msg__role").append(spokenMark());
+  }
   if (image) {
     // Shown in the bubble for this session only: the server keeps a caption
     // of the picture, not the picture, so a reload shows that note instead.
@@ -459,13 +500,14 @@ export async function ask(chatId, text, { onDone, isCommand = false, image = nul
 
   const answer = bubble("assistant");
   answer.body.classList.add("md", "is-streaming");
+  if (spoken) answer.body.dir = "auto";
   answer.body.textContent = "";
 
   // A new question is always worth following, whatever the reader was
   // doing when the previous answer finished.
   following = true;
   state.streaming = true;
-  inFlight = new AbortController();
+  inFlight = controller;
 
   let grounded = false;
   let citations = [];
@@ -479,10 +521,7 @@ export async function ask(chatId, text, { onDone, isCommand = false, image = nul
   const answerRender = frameRenderer(answer.body, { onRender: followEnd });
 
   try {
-    for await (const event of api.streamMessage(chatId, text, {
-      signal: inFlight.signal,
-      image: image?.dataUrl,
-    })) {
+    for await (const event of openEvents(controller.signal)) {
       if (event.type === "step") {
         // Only complex questions send these: the plan, each part as it is
         // answered, then the start of the combined answer.

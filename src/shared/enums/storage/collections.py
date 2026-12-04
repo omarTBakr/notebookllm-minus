@@ -19,3 +19,4 @@ class DatabaseCollection(str, Enum):
     MESSAGES = "messages"
     # Signed-in browsers: hashed cookie tokens, one per login.
     AUTH_SESSIONS = "auth_sessions"
+    APP_SETTINGS = "app_settings"

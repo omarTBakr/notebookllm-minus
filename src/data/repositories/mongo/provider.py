@@ -11,6 +11,7 @@ from shared.exceptions import DbConnectionError
 from shared.utils import get_logger
 from shared.utils.config import Settings
 
+from ..interfaces.app_settings_repository import AppSettingsRepository
 from ..interfaces.artifact_repository import ArtifactRepository
 from ..interfaces.asset_repository import AssetRepository
 from ..interfaces.auth_session_repository import AuthSessionRepository
@@ -24,6 +25,7 @@ from ..interfaces.session_repository import SessionRepository
 from ..interfaces.task_repository import TaskRepository
 from ..interfaces.user_repository import UserRepository
 from ..interfaces.vector_repository import VectorRepository
+from .app_settings_repository import MongoAppSettingsRepository
 from .artifact_repository import MongoArtifactRepository
 from .asset_repository import MongoAssetRepository
 from .auth_session_repository import MongoAuthSessionRepository
@@ -160,6 +162,9 @@ class MongoProvider(DbProvider):
 
     def auth_sessions(self) -> AuthSessionRepository:
         return MongoAuthSessionRepository(self.db)
+
+    def app_settings(self) -> AppSettingsRepository:
+        return MongoAppSettingsRepository(self.db)
 
     def sessions(self) -> SessionRepository:
         return MongoSessionRepository(self.db)

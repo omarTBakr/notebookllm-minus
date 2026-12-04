@@ -3,7 +3,7 @@
 title Speech service — a live transcript, then a spoken reply
 autonumber "<b>0"
 
-participant "Client\n(phase 2: the app's voice route)" as client
+participant "Client\n(the app's voice route)" as client
 participant "WS /stt\nStreamSession" as session
 participant "Silero VAD" as vad
 participant "Whisper large-v3-turbo\n(GPU when free, else CPU int8)" as whisper
@@ -34,7 +34,7 @@ end note
 whisper --> session : text, lang, prob
 session --> client : final {text, lang, decode_s, device}
 
-== the reply (phase 2 sends the answer a sentence at a time) ==
+== the reply (the voice route sends the answer a sentence at a time) ==
 client -> tts : {text, voice?, lang}
 tts -> tts : resolve voice (wrong language → that language's default)\nsplit into sentences, drop markdown and [n]
 loop each sentence

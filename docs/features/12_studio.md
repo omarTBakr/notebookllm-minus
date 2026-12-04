@@ -83,7 +83,9 @@ its thinking on.
 
 ## Known limits
 
-- Audio overview, slide deck, video and infographic tiles are placeholders:
+- The **Audio Overview** card opens the spoken conversation with the notebook (an orb over the
+  chat; see [voice conversation](19_voice_conversation.md)) when voice mode is set up. Slide
+  deck, video and infographic tiles are placeholders:
   [roadmap](../roadmap/studio_audio_slides_video_reports.md).
 - A report or table is written from the one-line summaries, never the raw text, like every
   Studio set: a value the summary dropped cannot reach the table.

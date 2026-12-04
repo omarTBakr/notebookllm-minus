@@ -136,6 +136,11 @@ WEB_SEARCH_TIMEOUT_S=15
 SPEECH_PROVIDER=
 SPEECH_URL=http://speech:8000
 SPEECH_TIMEOUT_S=30
+# How long a voice session waits for a speech service still loading its models.
+SPEECH_WARMUP_WAIT_S=90
+# The model for voice turns when the browser picks none (the voice settings' choice wins);
+# empty uses the notebook's.
+VOICE_CHAT_MODEL=
 
 # --- Reranking (the `reranker` service: llama.cpp + bge-reranker-v2-m3 GGUF) --
 RERANKER_ENABLED=true

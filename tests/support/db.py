@@ -114,6 +114,21 @@ class FakeAuthSessionRepository(_Store):
         return len(gone)
 
 
+class FakeAppSettingsRepository(_Store):
+    """App-wide settings, key -> value; ``changed_by`` records who set each."""
+
+    def __init__(self):
+        super().__init__()
+        self.changed_by = {}
+
+    async def get(self, key):
+        return self.items.get(key)
+
+    async def set(self, key, value, user_id=None):
+        self.items[key] = value
+        self.changed_by[key] = user_id
+
+
 class FakeSessionRepository(_Store):
     missing = SessionNotFoundError
 
@@ -161,7 +176,10 @@ class FakeChatRepository(_Store):
         )
 
     async def set_settings(self, chat_id, changes):
-        self._patch(chat_id, **changes)
+        # Verbatim, None included, as both real repositories write it.
+        item = self._get(chat_id)
+        for field, value in changes.items():
+            setattr(item, field, value)
 
     async def delete_chat(self, chat_id):
         return self.items.pop(chat_id, None) is not None
@@ -662,6 +680,7 @@ class FakeDb:
         self._assets = FakeAssetRepository()
         self._artifacts = FakeArtifactRepository()
         self._auth_sessions = FakeAuthSessionRepository()
+        self._app_settings = FakeAppSettingsRepository()
         self._chunks = FakeChunkRepository()
         self._vectors = FakeVectorRepository(hits=hits)
         self._tasks = FakeTaskRepository()
@@ -682,6 +701,9 @@ class FakeDb:
 
     def auth_sessions(self):
         return self._auth_sessions
+
+    def app_settings(self):
+        return self._app_settings
 
     def sessions(self):
         return self._sessions

@@ -31,3 +31,16 @@ system_prompt = "\n".join(
         *_ANSWER_LANGUAGE,
     ]
 )
+
+# Version 1. Appended to the system prompt (chat or rag) for a voice turn: the
+# answer is read aloud as it is written, so it has to sound right spoken.
+spoken_style = "\n".join(
+    [
+        "This answer will be spoken aloud, sentence by sentence, as you write it:",
+        "- Two to four short sentences unless the user asks for more.",
+        "- Plain spoken prose: no headings, lists, tables, code or markdown.",
+        "- Say numbers, symbols and abbreviations the way a person would say them.",
+        "- Keep citation markers such as [1] where the rules above ask for them;",
+        "  they are shown in the transcript, not read aloud.",
+    ]
+)

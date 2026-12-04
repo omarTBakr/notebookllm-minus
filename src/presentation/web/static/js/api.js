@@ -43,6 +43,12 @@ const post = (body) => ({
   body: JSON.stringify(body),
 });
 
+const put = (body) => ({
+  method: "PUT",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
 const patch = (body) => ({
   method: "PATCH",
   headers: { "Content-Type": "application/json" },
@@ -50,6 +56,9 @@ const patch = (body) => ({
 });
 
 export const api = {
+  // App-wide settings (the global guardrails switch): routes/chat/app_settings.py.
+  appSettings: () => request("/chat/app-settings"),
+  setAppSettings: (settings) => request("/chat/app-settings", put(settings)),
   health: () => request("/nlp/health"),
 
   // Which operations tools the Visualization view may frame, and where.
@@ -72,6 +81,15 @@ export const api = {
   createNotebook: (userId, title, lang) =>
     request(`/chat/users/${userId}/chats`, post({ title, lang })),
   getNotebook: (chatId) => request(`/chat/chats/${chatId}`),
+
+  // --- voice mode ---
+  // The voices each language can be spoken in, and the defaults.
+  voices: () => request("/chat/voices"),
+  // The conversation socket; the session cookie rides along with it.
+  voiceUrl: (chatId, lang = "auto") => {
+    const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+    return `${scheme}://${window.location.host}/chat/chats/${chatId}/voice?lang=${encodeURIComponent(lang)}`;
+  },
   renameNotebook: (chatId, title) => request(`/chat/chats/${chatId}`, patch({ title })),
 
   // --- sources ---

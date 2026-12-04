@@ -18,6 +18,7 @@ along with those.
 """
 
 from fastapi import Request, Response
+from starlette.requests import HTTPConnection
 
 from presentation import dependencies as deps
 from shared.exceptions import AuthenticationError
@@ -27,7 +28,11 @@ from shared.utils import get_settings
 OWNED_PARAMS = ("user_id", "session_id", "chat_id", "project_id", "task_id")
 
 
-async def require_user(request: Request):
+# HTTPConnection rather than Request: the same checks guard the voice
+# WebSocket (routes/chat/voice.py), and a WebSocket is not a Request.
+
+
+async def require_user(request: HTTPConnection):
     """The signed-in user, or 401."""
     token = request.cookies.get(get_settings().AUTH_COOKIE_NAME)
     resolved = await deps.auth(request).resolve(token)
@@ -40,7 +45,7 @@ async def require_user(request: Request):
     return request.state.user
 
 
-async def enforce_ownership(request: Request) -> None:
+async def enforce_ownership(request: HTTPConnection) -> None:
     """404 unless the signed-in user owns every id in the path."""
     params = {name: str(value) for name, value in request.path_params.items() if name in OWNED_PARAMS}
 

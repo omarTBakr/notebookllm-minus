@@ -32,6 +32,31 @@ class SpokenAudio:
     chunks: AsyncIterator[bytes]
 
 
+class TranscriptStream(ABC):
+    """One live transcript: PCM in, events out.
+
+    The events are the speech service's: ``speech_start`` when someone starts
+    talking, ``partial`` while they talk, then ``final`` (with ``text`` and
+    ``lang``) or ``discarded`` when they stop, and ``error``.
+    """
+
+    @abstractmethod
+    async def send_audio(self, pcm: bytes) -> None:
+        """16 kHz mono 16-bit little-endian PCM."""
+
+    @abstractmethod
+    async def set_lang(self, lang: str | None) -> None:
+        """Pin "ar" or "en", or None to detect each utterance's language."""
+
+    @abstractmethod
+    async def end(self) -> None:
+        """No more audio: what is still open is transcribed, then the events end."""
+
+    @abstractmethod
+    def events(self) -> AsyncIterator[dict]:
+        """The events, until the stream ends."""
+
+
 class SpeechInterface(ABC):
     name: str = "speech"
 
@@ -48,6 +73,10 @@ class SpeechInterface(ABC):
         self, text: str, voice: str | None = None, lang: str | None = None, speed: float = 1.0
     ) -> AbstractAsyncContextManager[SpokenAudio]:
         """*text* spoken by *voice* (or *lang*'s default); the audio streams while the context is open."""
+
+    @abstractmethod
+    def transcribe(self, lang: str | None = None) -> AbstractAsyncContextManager[TranscriptStream]:
+        """A live transcript, open while the context is."""
 
     @abstractmethod
     def transcript_url(self, lang: str | None = None) -> str:

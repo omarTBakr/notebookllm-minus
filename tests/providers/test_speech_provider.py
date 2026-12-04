@@ -93,3 +93,82 @@ def test_the_provider_cache_builds_speech_once(monkeypatch):
     assert cache.speech() is cache.speech()
     monkeypatch.setenv("SPEECH_PROVIDER", "")
     assert ProviderCache(Settings()).speech() is None
+
+
+async def test_transcribe_streams_audio_up_and_events_down():
+    import json
+
+    from websockets.asyncio.server import serve
+
+    received = []
+
+    async def handler(socket):
+        received.append(socket.request.path)
+        async for message in socket:
+            if isinstance(message, bytes):
+                received.append(len(message))
+                await socket.send(json.dumps({"type": "speech_start"}))
+            else:
+                command = json.loads(message)
+                received.append(command)
+                if command["type"] == "end":
+                    await socket.send(json.dumps({"type": "final", "text": "hello", "lang": "en"}))
+                    await socket.close()
+
+    async with serve(handler, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        provider = LocalSpeechProvider(f"http://127.0.0.1:{port}")
+        async with provider.transcribe("ar") as transcript:
+            await transcript.send_audio(b"\x00\x00" * 10)
+            await transcript.set_lang(None)
+            await transcript.end()
+            events = [event async for event in transcript.events()]
+
+    assert received == ["/stt?lang=ar", 20, {"type": "lang", "lang": "auto"}, {"type": "end"}]
+    assert events == [{"type": "speech_start"}, {"type": "final", "text": "hello", "lang": "en"}]
+
+
+async def test_transcribe_with_the_service_down_is_speech_unavailable():
+    import socket
+
+    from shared.exceptions import SpeechUnavailableError
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    provider = LocalSpeechProvider(f"http://127.0.0.1:{port}", timeout=2)
+    with pytest.raises(SpeechUnavailableError):
+        async with provider.transcribe():
+            pass
+
+
+async def test_a_service_still_loading_says_so_instead_of_going_quiet():
+    """It accepts /stt and closes it with 1013 until its models are loaded."""
+    from websockets.asyncio.server import serve
+
+    async def handler(socket):
+        await socket.close(code=1013, reason="Speech is still loading.")
+
+    async with serve(handler, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        provider = LocalSpeechProvider(f"http://127.0.0.1:{port}")
+        async with provider.transcribe() as transcript:
+            events = [event async for event in transcript.events()]
+
+    assert events == [{"type": "error", "detail": "The speech service is still loading."}]
+
+
+async def test_warm_loads_the_model_with_the_answers_window():
+    from application.providers.chatting.OllamaChatProvider import OllamaChatProvider
+
+    calls = []
+
+    class Client:
+        async def generate(self, **request):
+            calls.append(request)
+
+    provider = OllamaChatProvider(model_id="gemma4:e4b", base_url="http://ollama:11434", num_ctx=16384)
+    provider.client = Client()
+    await provider.warm()
+
+    assert calls == [{"model": "gemma4:e4b", "prompt": "", "options": {"num_ctx": 16384}}]

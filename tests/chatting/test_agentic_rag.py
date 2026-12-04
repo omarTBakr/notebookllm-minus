@@ -313,3 +313,30 @@ async def test_ungrounded_chat_is_never_planned():
     await collect(service)
 
     assert planner.prompts == []
+
+
+# --- spoken (voice) turns ----------------------------------------------------------
+
+
+async def test_a_spoken_turn_skips_the_planner_and_asks_for_spoken_prose(settings, monkeypatch):
+    """A voice turn waits on its first sentence: no planning call, no complex path."""
+    monkeypatch.setattr(settings, "AGENTIC_RAG_ENABLED", True)
+    nlp = FakeNLP({"compare a and b": [hit("1")]})
+    planner = PlannerClient(plan("complex", "compare a and b", "a", "b"))
+    service, generator = make(nlp, planner)
+
+    events = await collect(service, question="compare a and b", spoken=True)
+
+    assert planner.prompts == []
+    assert not [e for e in events if e["type"] == "step"]
+    assert nlp.searched == ["compare a and b"]
+    system = generator.calls[-1]["messages"][0]["content"]
+    assert "spoken aloud" in system
+    assert "".join(e["text"] for e in events if e["type"] == "delta").strip() == "final answer"
+
+
+async def test_a_typed_turn_is_not_told_it_is_spoken(settings, monkeypatch):
+    monkeypatch.setattr(settings, "AGENTIC_RAG_ENABLED", False)
+    service, generator = make(FakeNLP({"q": [hit("1")]}), PlannerClient(plan("simple", "q", "q")))
+    await collect(service, question="q")
+    assert "spoken aloud" not in generator.calls[-1]["messages"][0]["content"]
