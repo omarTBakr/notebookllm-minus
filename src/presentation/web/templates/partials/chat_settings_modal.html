@@ -55,9 +55,16 @@
         <input type="range" id="max-tokens" min="256" max="8192" step="256" value="4096" disabled>
       </label>
 
-      <label class="field field--row" id="web-search-field">
-        <input type="checkbox" id="web-search" disabled>
-        <span data-i18n="webSearch"></span>
+      {# Off, Auto (the planner decides per question whether to search) or
+         Always. Disabled, with a tooltip, when the server has no backend. #}
+      <label class="field" id="web-search-field">
+        <span class="field__label" data-i18n="webSearch"></span>
+        <select id="web-search" disabled>
+          <option value="off" data-i18n="webSearchOff"></option>
+          <option value="auto" data-i18n="webSearchAuto"></option>
+          <option value="always" data-i18n="webSearchAlways"></option>
+        </select>
+        <span class="field__hint" id="web-search-hint"></span>
       </label>
 
       {# App-wide, like the guardrails switch: which engine every notebook's

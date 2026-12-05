@@ -1,8 +1,10 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from bson.objectid import ObjectId
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from shared.enums import WebSearchMode
 
 from ..project import utcnow
 
@@ -53,9 +55,10 @@ class Chat(BaseModel):
     chunk_size: Optional[int] = Field(default=None, ge=100, le=8000)
     overlap_size: Optional[int] = Field(default=None, ge=0, le=2000)
 
-    # Ground answers in web search results as well as uploaded documents.
-    # Stored and surfaced now; no retrieval backend behind it yet.
-    web_search: bool = False
+    # Ground answers in web search results as well as uploaded documents:
+    # off, auto (the planner decides per question) or always. See
+    # WebSearchMode; a legacy bool is read by web_search_mode below.
+    web_search: Literal["off", "auto", "always"] = "off"
 
     # The color a citation's cited passage is highlighted in, in this
     # notebook. A real default rather than None: unlike temperature or
@@ -77,6 +80,13 @@ class Chat(BaseModel):
 
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+    @field_validator("web_search", mode="before")
+    @classmethod
+    def web_search_mode(cls, value):
+        # Notebooks written before the three modes hold a bool (and an old
+        # client may still send one): True searched every question.
+        return WebSearchMode.parse(value).value
 
     @field_validator("title")
     @classmethod

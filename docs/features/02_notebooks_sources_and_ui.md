@@ -111,4 +111,4 @@ with no backend yet are marked *soon*.
   or `.epub`.
 - Pictures inside Word, PowerPoint and epub files are dropped.
 - Copy, share and sort in the UI: [roadmap](../roadmap/ui_copy_share_apps_sort.md).
-- Web-search grounding: [18](18_web_search_grounding.md). The Sources panel's "Search the web for new sources" box is still *soon*.
+- Web-search grounding: chat settings > Ground with web search, Off / Auto / Always. While it searches, an answer shows a "Searching the web…" pill. See [18](18_web_search_grounding.md). The Sources panel's "Search the web for new sources" box is still *soon*.

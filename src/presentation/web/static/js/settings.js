@@ -511,7 +511,7 @@ export function showFor(notebook) {
 
   $("highlight-color").value = notebook.highlight_color ?? "#ffff00";
 
-  $("web-search").checked = Boolean(notebook.web_search);
+  paintWebMode(notebook.web_search);
   // Global, not per notebook: the same value in every notebook's settings.
   $("guardrails").checked = Boolean(notebook.guardrails_enabled);
   paintEngine(notebook);
@@ -523,6 +523,19 @@ export function showFor(notebook) {
   $("web-search-field").title = webAvailable ? "" : t("webSearchUnavailable");
   status("");
 }
+
+/** The web search mode picker. A bool from an older server reads as off/always. */
+function paintWebMode(value) {
+  const mode = value === true ? "always" : value === false || !value ? "off" : value;
+  $("web-search").value = mode;
+  $("web-search-hint").textContent = t(WEB_MODE_HINTS[mode] ?? "webSearchOffHint");
+}
+
+const WEB_MODE_HINTS = {
+  off: "webSearchOffHint",
+  auto: "webSearchAutoHint",
+  always: "webSearchAlwaysHint",
+};
 
 // --- saving -------------------------------------------------------------------
 
@@ -755,7 +768,10 @@ export function bindSettings() {
   bindSlider("chunk-size", "chunk-value", "chunk_size");
   bindSlider("overlap-size", "overlap-value", "overlap_size");
   bindColor("highlight-color", "highlight_color");
-  $("web-search").addEventListener("change", (event) => saveSettings({ web_search: event.target.checked }));
+  $("web-search").addEventListener("change", (event) => {
+    paintWebMode(event.target.value);
+    saveSettings({ web_search: event.target.value });
+  });
   $("guardrails").addEventListener("change", (event) => saveGuardrails(event.target));
   $("web-engine").addEventListener("change", (event) => saveEngine(event.target));
 

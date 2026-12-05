@@ -49,6 +49,7 @@ package "models (Pydantic)" {
     chat_id (= project_id)
     lang, generation_model, embedding_model
     excluded_assets, temperature, max_tokens
+    web_search: off | auto | always
   }
   class Message {
     role, content, citations

@@ -1,6 +1,6 @@
 @startuml
 !include ../_style.iuml
-title Chat answer — guardrails, planning, rerank, part-by-part research, synthesis
+title Chat answer — guardrails, planning (and the web search tool), rerank, part-by-part research, synthesis
 autonumber "<b>0"
 
 participant "Browser" as ui
@@ -29,11 +29,11 @@ alt flagged
 else safe
   chat -> chat : memory search (user facts)
   chat -> nlp : is_grounded(chat)
-  alt grounded, or the notebook's web_search is on (and a backend exists)
+  alt grounded, or the notebook's web_search is auto/always (and a backend exists)
     chat -> planner : plan_query(question, history)
     planner -> small : generate_structured(QueryPlanSchema)
-    small --> planner : intent, standalone_query, sub_queries
-    planner --> chat : QueryPlan (fallback: simple on raw question)
+    small --> planner : intent, standalone_query, sub_queries,\nweb, web_query (the web search tool's decision)
+    planner --> chat : QueryPlan (fallback: simple on raw question, web=true)
   end
 
   alt chitchat or ungrounded
@@ -49,9 +49,12 @@ else safe
     else no reranker, or the rerank failed
       chat -> chat : _vector_cut(candidates, top_k):\npassages keep top_k, then up to IMAGE_TOP_K pictures
     end
-    opt web_search on
-      chat -> web : hits(standalone_query)
+    opt _wants_web: always, or auto and (plan.web or no notebook hits)\n(a voice turn on auto: only when no notebook hits)
+      chat --> route : step(web, searching, [web_query])
+      route --> ui : pill "Searching the web for …"
+      chat -> web : hits(web_query or standalone_query)
       web --> chat : pages (best WEB_SEARCH_FETCH_PAGES read in full,\nthe rest as snippets); failure → none
+      chat --> route : step(web, done, pages, failed)
       chat -> chat : append after the notebook's passages
     end
     chat -> chat : build_prompt(question, hits, memory)
@@ -62,9 +65,13 @@ else safe
       chat -> planner : search_queries([part], question)
       chat -> nlp : search(part [+ question])
       chat -> rr : rerank(part) (failure: _vector_cut)
-      opt web_search on
+    end
+    opt parts that _wants_web (always: all; auto: all if plan.web,\nelse the parts with no notebook hits)
+      chat --> route : step(web, searching, parts)
+      par for each such part
         chat -> web : hits(part)
       end
+      chat --> route : step(web, done, pages, failed)
     end
     chat -> chat : number passages once across parts
     chat --> route : meta(all citations)

@@ -149,7 +149,8 @@ class ChatRow(Base):
     chunk_size: Mapped[int | None] = mapped_column(Integer)
     overlap_size: Mapped[int | None] = mapped_column(Integer)
 
-    web_search: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    # "off" | "auto" | "always" (WebSearchMode); a boolean before 0015.
+    web_search: Mapped[str] = mapped_column(String(10), nullable=False, server_default=text("'off'"))
     highlight_color: Mapped[str] = mapped_column(String(7), nullable=False, server_default=text("'#FFFF00'"))
     excluded_assets: Mapped[list] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")

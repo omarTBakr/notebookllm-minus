@@ -170,7 +170,7 @@ def _answer_turns(websocket: WebSocket, chat_id: str, choice: VoiceModel):
                         link_lookup=(
                             service.link_lookup() if settings.MULTIMODAL_ENABLED and settings.LINKS_ENABLED else None
                         ),
-                        web_search=bool(getattr(chat, "web_search", False)),
+                        web_search=getattr(chat, "web_search", "off"),
                         spoken=True,
                     ):
                         if event["type"] == "meta":

@@ -75,8 +75,9 @@ else safe
   api -> mm : embed query into the picture space
   api -> db : picture search (project_<id>__img)
   api -> tei : rerank passages + captions together\n(on failure: passages top_k, then pictures)
-  opt notebook grounds with web search
-    api -> web : search the standalone question
+  opt web search: always, or auto and the plan says the web is needed\n(or the notebook found nothing)
+    api --> ui : step(web, searching): "Searching the web…"
+    api -> web : search the plan's web_query
     api -> api : read the best pages; append them after\nthe notebook's passages, numbered and cited as links
   end
   api --> ui : meta (citations)

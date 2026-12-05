@@ -19,8 +19,8 @@ rectangle "Chat" {
   usecase "Answer chit-chat" as UC_chit
   usecase "Retrieve passages" as UC_retrieve
   usecase "Rerank passages" as UC_rerank
-  usecase "Search the web\n(notebook setting on)" as UC_web
-  usecase "Turn web grounding on/off" as UC_webtoggle
+  usecase "Search the web\n(Auto: when the question needs it;\nAlways)" as UC_web
+  usecase "Set web search:\nOff / Auto / Always" as UC_webtoggle
   usecase "Answer each part" as UC_parts
   usecase "Combine the parts" as UC_synth
   usecase "Stream the answer" as UC_stream
@@ -48,7 +48,7 @@ UC_ask ..> UC_plan : <<include>>
 UC_chit .> UC_plan : <<extend>>\n[chitchat]
 UC_plan ..> UC_retrieve : <<include>>
 UC_retrieve ..> UC_rerank : <<include>>
-UC_web .> UC_retrieve : <<extend>>\n[web_search on]
+UC_web .> UC_retrieve : <<extend>>\n[always, or auto and the planner says so]
 UC_parts .> UC_rerank : <<extend>>\n[complex]
 UC_parts ..> UC_synth : <<include>>
 UC_ask ..> UC_stream : <<include>>

@@ -212,3 +212,127 @@ async def test_each_part_of_a_complex_question_gets_its_own_web_pages():
     assert [c.get("kind") for c in meta["citations"]] == ["text", "web", "text"]
     sub_prompts = [p for p in planner.prompts if "Part:" in p]
     assert all("https://a.example/" in p for p in sub_prompts)
+
+
+# --- the web search tool: off / auto / always -----------------------------------------
+
+
+def web_steps(events):
+    return [e for e in events if e["type"] == "step" and e["phase"] == "web"]
+
+
+async def test_a_legacy_true_means_always_and_announces_the_search_before_meta():
+    backend = FakeBackend(results("a", "b"))
+    service, _ = make(FakeNLP({"q": [hit("1")]}), PlannerClient(plan("simple", "q", "q")), backend)
+
+    events = await collect(service, question="q", web_search=True)
+
+    steps = web_steps(events)
+    assert steps == [
+        {"type": "step", "phase": "web", "status": "searching", "queries": ["q"]},
+        {"type": "step", "phase": "web", "status": "done", "pages": 2, "failed": False},
+    ]
+    kinds = [e["type"] for e in events]
+    assert kinds.index("step") < kinds.index("meta")
+
+
+async def test_always_searches_even_when_the_planner_says_no():
+    backend = FakeBackend(results("a"))
+    service, _ = make(FakeNLP({"q": [hit("1")]}), PlannerClient(plan("simple", "q", "q", web=False)), backend)
+
+    await collect(service, question="q", web_search="always")
+
+    assert backend.queries == ["q"]
+
+
+async def test_auto_searches_the_planners_web_query_when_it_needs_the_web():
+    backend = FakeBackend(results("a"))
+    planner = PlannerClient(
+        plan("simple", "What is new in the tram app?", "tram app", web=True, web_query="tram app news")
+    )
+    service, _ = make(FakeNLP({"tram app": [hit("1")]}), planner, backend)
+
+    events = await collect(service, question="what's new in it?", web_search="auto")
+
+    assert backend.queries == ["tram app news"]
+    meta = next(e for e in events if e["type"] == "meta")
+    assert [c.get("kind") for c in meta["citations"]] == ["text", "web"]
+
+
+async def test_auto_leaves_the_web_alone_when_the_notebook_answers_it():
+    backend = FakeBackend(results("a"))
+    service, _ = make(FakeNLP({"q": [hit("1")]}), PlannerClient(plan("simple", "q", "q", web=False)), backend)
+
+    events = await collect(service, question="q", web_search="auto")
+
+    assert backend.queries == []
+    assert web_steps(events) == []
+
+
+async def test_auto_searches_when_the_notebook_finds_nothing():
+    backend = FakeBackend(results("a"))
+    service, _ = make(FakeNLP({}), PlannerClient(plan("simple", "q", "q", web=False)), backend)
+
+    await collect(service, question="q", web_search="auto")
+
+    assert backend.queries == ["q"]
+
+
+async def test_off_never_searches():
+    backend = FakeBackend(results("a"))
+    service, _ = make(FakeNLP({}), PlannerClient(plan("simple", "q", "q", web=True)), backend)
+
+    await collect(service, question="q", web_search="off")
+
+    assert backend.queries == []
+
+
+async def test_a_failed_search_is_announced_as_failed():
+    backend = FakeBackend(error=RuntimeError("searxng down"))
+    service, _ = make(FakeNLP({"q": [hit("1")]}), PlannerClient(plan("simple", "q", "q")), backend)
+
+    events = await collect(service, question="q", web_search="always")
+
+    assert web_steps(events)[-1] == {"type": "step", "phase": "web", "status": "done", "pages": 0, "failed": True}
+
+
+async def test_a_spoken_turn_on_auto_searches_only_when_the_notebook_has_nothing():
+    backend = FakeBackend(results("a"))
+    service, _ = make(FakeNLP({"q": [hit("1")]}), PlannerClient(plan("simple", "q", "q", web=True)), backend)
+    await collect(service, question="q", web_search="auto", spoken=True)
+    assert backend.queries == []
+
+    service, _ = make(FakeNLP({}, points=0), PlannerClient(plan("simple", "q", "q")), backend)
+    await collect(service, question="q", web_search="auto", spoken=True)
+    assert backend.queries == ["q"]
+
+
+async def test_auto_on_a_complex_question_searches_only_the_parts_the_notebook_missed():
+    backend = FakeBackend(results("a"))
+    nlp = FakeNLP({"part a": [hit("1")]})  # nothing for part b
+    planner = PlannerClient(plan("complex", "a and b?", "part a", "part b", web=False))
+    service, _ = make(nlp, planner, backend)
+
+    events = await collect(service, question="a and b?", web_search="auto")
+
+    assert backend.queries == ["part b"]
+    assert web_steps(events)[0]["queries"] == ["part b"]
+
+
+@pytest.mark.parametrize(
+    ("stored", "mode"),
+    [(True, "always"), (False, "off"), (None, "off"), ("auto", "auto"), ("ALWAYS", "always")],
+)
+def test_a_notebook_saved_before_the_modes_reads_as_off_or_always(stored, mode):
+    """Mongo documents and pre-0015 rows hold a bool; True searched every question."""
+    from data.models import Chat
+
+    chat = Chat(chat_id="c", session_id="s", user_id="u", web_search=stored)
+    assert chat.web_search == mode
+
+
+def test_an_unknown_mode_is_not_a_notebook_setting():
+    from data.models import Chat
+
+    with pytest.raises(ValueError):
+        Chat(chat_id="c", session_id="s", user_id="u", web_search="sometimes")

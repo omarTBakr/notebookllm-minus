@@ -90,7 +90,7 @@ async def set_chat_models(chat_id: str, request: SetModelsRequest, http_request:
 
 @models_router.patch("/chats/{chat_id}/settings")
 async def set_chat_settings(chat_id: str, request: ChatSettingsRequest, http_request: Request):
-    """Tune one chat: temperature, output length, splitter, web grounding.
+    """Tune one chat: temperature, output length, splitter, web grounding (off/auto/always).
 
     Only the fields sent are written, so each control saves on its own without
     overwriting the others.

@@ -15,7 +15,7 @@ from application.guardrails.stream import guard_stream
 from application.prompts import TemplateParser
 from application.providers.chatting import LLMChattingInterface
 from application.providers.reranking import NoopReranker, RerankerInterface
-from shared.enums import ChatRole
+from shared.enums import ChatRole, WebSearchMode
 from shared.utils import tracing
 from shared.utils.metrics import (
     ANSWERS,
@@ -474,7 +474,7 @@ class ChatService(BaseService):
         image_caption: str | None = None,
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None = None,
         link_lookup: Callable[[list[dict]], Awaitable[list[dict]]] | None = None,
-        web_search: bool = False,
+        web_search: WebSearchMode | str | bool = WebSearchMode.OFF,
         spoken: bool = False,
     ) -> AsyncIterator[dict]:
         """Yield the answer as a sequence of events.
@@ -484,10 +484,17 @@ class ChatService(BaseService):
         grounded pass, no ``step`` events) and asks for a few short sentences
         of plain prose (chat.spoken_style).
 
-        *web_search* is the notebook's "Ground with web search" setting. With
-        a backend configured, web pages join the passages (after the
-        notebook's own, numbered and cited the same way, see rag/web.py), and
-        a notebook with no sources of its own can answer from the web alone.
+        *web_search* is the notebook's "Ground with web search" mode
+        (WebSearchMode; a legacy bool reads as off/always). With a backend
+        configured, web pages join the passages (after the notebook's own,
+        numbered and cited the same way, see rag/web.py), and a notebook with
+        no sources of its own can answer from the web alone. ``always``
+        searches every question that is not small talk; ``auto`` only when
+        the planner says the answer needs the web (QueryPlan.web) or the
+        notebook's own sources return nothing (see :meth:`_wants_web`). A
+        search is announced with ``step`` events of phase ``web`` (status
+        ``searching``, then ``done`` with the page count), so the UI can say
+        the web is being searched.
 
         *image* is a picture the user attached, as ``(bytes, mime)``, and
         *image_caption* its caption. The caption joins the question for
@@ -556,7 +563,8 @@ class ChatService(BaseService):
         # switched off, so there is nothing to retrieve and the answer should
         # be ungrounded rather than searching all of them.
         grounded = asset_ids != [] and await self.is_grounded(chat_id)
-        use_web = web_search and self.web_search is not None
+        web_mode = WebSearchMode.parse(web_search) if self.web_search is not None else WebSearchMode.OFF
+        use_web = web_mode is not WebSearchMode.OFF
 
         plan: QueryPlan | None = None
         if grounded or use_web:
@@ -585,7 +593,7 @@ class ChatService(BaseService):
                 image_lookup=image_lookup,
                 link_lookup=link_lookup,
                 notebook=grounded,
-                use_web=use_web,
+                web_mode=web_mode if use_web else WebSearchMode.OFF,
             ):
                 yield event
             return
@@ -593,11 +601,15 @@ class ChatService(BaseService):
         if grounded:
             hits = await self._retrieve(chat_id, plan, searched, top_k, asset_ids, image, link_lookup)
 
-        if use_web:
+        if use_web and self._wants_web(web_mode, plan, hits, spoken):
             # After the notebook's own passages: the web adds to them and
             # never pushes one out.
             planned = plan is not None and plan.intent != "chitchat"
-            hits = hits + await self._web_hits(plan.standalone_query if planned else searched, lang)
+            query = (plan.web_query or plan.standalone_query) if planned else searched
+            found: list[list[dict]] = []
+            async for event in self._search_web([query], lang, found):
+                yield event
+            hits = hits + found[0]
 
         system_prompt, user_prompt = self.build_prompt(question, hits, memory_hits, lang)
         if spoken:
@@ -613,7 +625,7 @@ class ChatService(BaseService):
         meta = await self._meta(hits, source_names, page_lookup, memory_hits)
 
         self.logger.info(
-            "Answering chat %r (grounded=%s, intent=%s, hits=%d, lang=%s, history=%d, sources=%s)",
+            "Answering chat %r (grounded=%s, intent=%s, hits=%d, lang=%s, history=%d, sources=%s, web=%s/%s)",
             chat_id,
             bool(hits),
             plan.intent if plan else "ungrounded",
@@ -621,6 +633,8 @@ class ChatService(BaseService):
             lang,
             len(history or []),
             "all" if asset_ids is None else len(asset_ids),
+            web_mode.value,
+            plan.web if plan else False,
         )
 
         # Counted here rather than at the end: the stream can be abandoned
@@ -634,19 +648,51 @@ class ChatService(BaseService):
         ):
             yield event
 
-    async def _web_hits(self, query: str, lang: str) -> list[dict]:
-        """Web passages for *query*, or none when the search fails. Never raises."""
+    @staticmethod
+    def _wants_web(mode: WebSearchMode, plan: QueryPlan | None, notebook_hits: list[dict], spoken: bool) -> bool:
+        """Whether this answer searches the web: the web search tool's decision.
+
+        ``always`` searches. ``auto`` searches when the notebook's own sources
+        returned nothing (the web is then the only place an answer can come
+        from) or when the planner says the answer needs the web. A voice turn
+        has no planner (its plan is the fallback, which always says yes), so
+        on ``auto`` it searches only when the notebook found nothing: a search
+        and a page fetch would hold back the first spoken sentence.
+        """
+        if mode is WebSearchMode.OFF:
+            return False
+        if mode is WebSearchMode.ALWAYS or not notebook_hits:
+            return True
+        return not spoken and plan is not None and plan.web
+
+    async def _search_web(self, queries: list[str], lang: str, found: list[list[dict]]) -> AsyncIterator[dict]:
+        """Search the web for each of *queries*, in parallel, announcing it.
+
+        Yields the ``step`` events the UI shows ("Searching the web for …",
+        then how many pages were found, or that the search failed) and fills
+        *found* with one list of web hits per query, in order. A query that
+        fails contributes no hits; the answer goes on without it.
+        """
+        yield {"type": "step", "phase": "web", "status": "searching", "queries": queries}
+        results = await asyncio.gather(*(self._web_hits(query, lang) for query in queries))
+        found.extend(hits for hits, _ in results)
+        pages = len({hit["id"] for hits, _ in results for hit in hits})
+        failed = any(failed for _, failed in results) and pages == 0
+        yield {"type": "step", "phase": "web", "status": "done", "pages": pages, "failed": failed}
+
+    async def _web_hits(self, query: str, lang: str) -> tuple[list[dict], bool]:
+        """Web passages for *query*, and whether the search failed. Never raises."""
         if self.web_search is None or not query:
-            return []
+            return [], False
         try:
             with tracing.observation("web_search", as_type="retriever", input={"query": query}) as span:
                 hits = await self.web_search.hits(query, lang)
                 span.update(output=[(hit.get("metadata") or {}).get("url") for hit in hits])
         except Exception as exc:  # noqa: BLE001 - the answer goes on without the web
             self.logger.warning("Web search failed; answering without it: %s", exc)
-            return []
+            return [], True
         self.logger.info("Web search for %r found %d page(s)", query[:80], len(hits))
-        return hits
+        return hits, False
 
     async def _refusal(self, searched: str) -> dict | None:
         """The ``guardrail`` event for a question the input guard flags, or None to go on."""
@@ -876,12 +922,15 @@ class ChatService(BaseService):
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None = None,
         link_lookup: Callable[[list[dict]], Awaitable[list[dict]]] | None = None,
         notebook: bool = True,
-        use_web: bool = False,
+        web_mode: WebSearchMode = WebSearchMode.OFF,
     ) -> AsyncIterator[dict]:
         """Answer each part on its own, then write one answer from the parts.
 
-        *notebook* searches the notebook's sources, *use_web* the web; each
-        part gets its own web search, appended after its own passages.
+        *notebook* searches the notebook's sources, *web_mode* says when the
+        web is searched: each part that searches gets its own web search,
+        appended after its own passages. ``always`` searches every part;
+        ``auto`` every part when the planner says the question needs the web,
+        and otherwise only the parts the notebook found nothing for.
 
         1. Every sub-query is retrieved and reranked against itself, in
            parallel. Each part keeps its own top_k, so one part's strong hits
@@ -927,9 +976,15 @@ class ChatService(BaseService):
         # Each part brings its own partners, so a sub-answer sees the figure
         # its passages refer to.
         parts = list(await asyncio.gather(*(self._with_partners(part, link_lookup) for part in parts)))
-        if use_web:
-            web_parts = await asyncio.gather(*(self._web_hits(query, lang) for query in queries))
-            parts = [part + web for part, web in zip(parts, web_parts)]
+        searched_parts = [
+            index for index, part in enumerate(parts) if self._wants_web(web_mode, plan, part, spoken=False)
+        ]
+        if searched_parts:
+            found: list[list[dict]] = []
+            async for event in self._search_web([queries[index] for index in searched_parts], lang, found):
+                yield event
+            for index, web in zip(searched_parts, found):
+                parts[index] = parts[index] + web
         RETRIEVAL_SECONDS.observe(perf_counter() - _search_started)
 
         union, numbers = self.number_globally(parts)

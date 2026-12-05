@@ -18,6 +18,11 @@ question and the last few turns and returns a plan:
 * **sub_queries**: retrieval queries. For ``simple``, one or two rephrasings
   that retrieve better than the user's own wording. For ``complex``, one
   self-contained query per part.
+* **web** and **web_query**: the web search tool. ``web`` is whether the answer
+  needs the web (recent events, prices, news, anything outside the user's
+  documents, or an explicit "search the web"), and ``web_query`` the query to
+  send a search engine. Read only by a notebook whose web search is ``auto``
+  (WebSearchMode); ``always`` searches whatever the plan says.
 
 Every field is required, with no defaults: a defaulted list lets a model that
 echoes the schema back parse as a clean, silent empty plan, and
@@ -65,6 +70,8 @@ class QueryPlanSchema(BaseModel):
     intent: Intent
     standalone_query: str = Field(..., min_length=1)
     sub_queries: list[str] = Field(..., min_length=1, max_length=SCHEMA_MAX_SUB_QUERIES)
+    web: bool
+    web_query: str
 
     model_config = {
         "json_schema_extra": {
@@ -77,6 +84,8 @@ class QueryPlanSchema(BaseModel):
                     "EXAMPLE ONLY - lighthouse height",
                     "EXAMPLE ONLY - lighthouse construction date",
                 ],
+                "web": False,
+                "web_query": "EXAMPLE ONLY - lighthouse height construction date",
             }
         }
     }
@@ -91,6 +100,9 @@ class QueryPlan:
     sub_queries: list[str] = field(default_factory=list)
     #: True when the planner failed and this is the safe default.
     fallback: bool = False
+    #: The web search tool: whether the answer needs the web, and the query.
+    web: bool = False
+    web_query: str = ""
 
     @property
     def is_complex(self) -> bool:
@@ -98,8 +110,19 @@ class QueryPlan:
 
 
 def fallback_plan(question: str) -> QueryPlan:
-    """Answer in one grounded pass on the raw question: the old behaviour."""
-    return QueryPlan(intent="simple", standalone_query=question, sub_queries=[question], fallback=True)
+    """Answer in one grounded pass on the raw question: the old behaviour.
+
+    ``web`` is on: with no plan to say otherwise, a notebook on ``auto`` web
+    search does what the setting did before it had modes, and searches.
+    """
+    return QueryPlan(
+        intent="simple",
+        standalone_query=question,
+        sub_queries=[question],
+        fallback=True,
+        web=True,
+        web_query=question,
+    )
 
 
 def format_history(history: list[dict] | None) -> str:
@@ -239,7 +262,9 @@ def normalise(raw: QueryPlanSchema, question: str, max_sub_queries: int) -> Quer
     * ``simple`` with two or more distinct sub-queries is ``complex``: the
       prompt (v2) asks for exactly one query for a simple question, so several
       means the model found separate parts and only mislabelled them;
-    * ``chitchat`` keeps no sub-queries, since nothing will be retrieved.
+    * ``chitchat`` keeps no sub-queries, since nothing will be retrieved, and
+      never needs the web;
+    * a blank ``web_query`` is the standalone question.
     """
     seen: set[str] = set()
     queries: list[str] = []
@@ -260,7 +285,15 @@ def normalise(raw: QueryPlanSchema, question: str, max_sub_queries: int) -> Quer
 
     intent: Intent = "complex" if len(queries) > 1 else "simple"
 
-    return QueryPlan(intent=intent, standalone_query=standalone, sub_queries=queries)
+    web_query = " ".join(raw.web_query.split()) or standalone
+
+    return QueryPlan(
+        intent=intent,
+        standalone_query=standalone,
+        sub_queries=queries,
+        web=raw.web,
+        web_query=web_query,
+    )
 
 
 # Any letter of the Arabic block. Enough to tell the two languages this app
@@ -337,13 +370,16 @@ async def plan_query(
                 "standalone_query": plan.standalone_query,
                 "sub_queries": plan.sub_queries,
                 "fallback": plan.fallback,
+                "web": plan.web,
+                "web_query": plan.web_query,
             }
         )
 
     logger.info(
-        "Planned question (intent=%s, sub_queries=%d, fallback=%s)",
+        "Planned question (intent=%s, sub_queries=%d, fallback=%s, web=%s)",
         plan.intent,
         len(plan.sub_queries),
         plan.fallback,
+        plan.web,
     )
     return plan

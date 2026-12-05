@@ -97,6 +97,29 @@
 .research__parts li::marker { content: "○  "; }
 .research__parts li.is-done::marker { content: "✓  "; color: var(--accent, currentColor); }
 
+/* --- the web search tool: "Searching the web…", then what it found --- */
+
+.web-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  align-self: flex-start;
+  margin: 0;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow-wrap: anywhere;
+}
+.web-status::before { content: "🌐"; font-size: 0.9em; }
+.web-status.is-searching { color: var(--accent, var(--text)); border-color: var(--accent, var(--border)); }
+.web-status.is-searching::before { animation: web-pulse 1.1s ease-in-out infinite; }
+.web-status.is-failed { border-style: dashed; }
+@keyframes web-pulse { 50% { opacity: 0.25; transform: scale(0.85); } }
+@media (prefers-reduced-motion: reduce) {
+  .web-status.is-searching::before { animation: none; }
+}
+
 /* --- citations --- */
 
 .sources-block { font-size: 0.8rem; }
