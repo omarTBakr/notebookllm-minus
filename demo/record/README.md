@@ -30,8 +30,8 @@ Grouped into topics, each opened by a white title card with the topic's name in 
 Account · notebook · sources (a PDF, a CSV, a spreadsheet, a PowerPoint deck, a picture, then links) ·
 **Talk to your notebook**: a spoken question, its live transcript, the answer spoken while it is
 written, then writing mode · **Answers you can check**: a PDF citation, a spreadsheet row, a slide,
-an Arabic question · **Grounded in the web**: the switch and the engine in chat settings, an answer
-citing web pages · **Multimedia**: pictures (the chart retrieved and cited, then a picture
+an Arabic question · **Grounded in the web**: Auto and the engine in chat settings, the "Searching the
+web" pill (held on screen, see `ask(hold=...)`), an answer citing web pages · **Multimedia**: pictures (the chart retrieved and cited, then a picture
 attached) and a video moment · **Guardrails**: the switch, then a refusal · **Observability**:
 Visualization, with each Grafana dashboard (FastAPI, RabbitMQ, PostgreSQL, host), Langfuse traces,
 Flower tasks and RabbitMQ queues · **Agentic research** · **Memory and models** · **Studio** (mind
