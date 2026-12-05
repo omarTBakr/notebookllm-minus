@@ -33,7 +33,7 @@ are discovered from what is actually installed and reachable, never pinned in co
 
 ## Demo
 
-![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search switched on in chat settings and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
+![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search set to Auto in chat settings, a "Searching the web" pill while the model searches, and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
 
 Recorded end to end against the running stack (chat model `gemma4:e4b` on local Ollama), in the light theme, with
 small sources only. All waiting is cut out — indexing, Studio generating, and everything between sending a question
@@ -45,8 +45,9 @@ and its first words — while each answer is kept streaming in at normal speed. 
 2. **Answers you can check** — a PDF citation opens the page with the passage highlighted; a spreadsheet answer cites
    `team.csv · row N`; an answer from a PowerPoint deck cites its slide; an Arabic question gets an Arabic answer
    citing the Arabic article.
-3. **Grounded in the web** — web search is switched on in chat settings (self-hosted SearXNG), and the answer cites
-   web pages as links next to the notebook's passages.
+3. **Grounded in the web**: web search is set to Auto in chat settings (self-hosted SearXNG). Asked to search the web,
+   the model searches, and the answer shows "Searching the web for …". The pill then says how many pages it read, and
+   the answer cites them as links next to the notebook's passages.
 4. **Multimedia** — a picture is a source of its own; asked which quarter earned most, the answer cites the chart
    (the uploaded picture and the figure on page 2 of the PDF); a picture attached to a question is read; a video
    answer opens the player at the moment it is spoken.

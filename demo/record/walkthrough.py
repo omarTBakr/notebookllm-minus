@@ -199,8 +199,20 @@ class Recorder:
             assets = assets.get("assets", [])
         return {a.get("source_url") for a in assets if a.get("source_url")}
 
-    def ask(self, question: str, what: str = "the model is answering", timeout_s: int = 300) -> None:
-        """Type a question, send it, and wait for the answer to finish."""
+    def ask(
+        self,
+        question: str,
+        what: str = "the model is answering",
+        timeout_s: int = 300,
+        hold: tuple[str, str, float] | None = None,
+    ) -> None:
+        """Type a question, send it, and wait for the answer to finish.
+
+        *hold* is ``(selector, caption, seconds)``: something that appears in
+        the new answer before its first words, like the "Searching the web"
+        pill, and would otherwise be cut out with the wait. When it appears,
+        the wait stops for *seconds* (kept, under *caption*), then resumes.
+        """
         page = self.page
         # Answers already on the page, so the new one is told apart from them.
         answers_before = page.locator("#messages > .msg--assistant").count()
@@ -219,6 +231,28 @@ class Recorder:
             )
         except PlaywrightTimeout:
             pass  # an instant reply (a refusal, an ack) may never show Stop
+
+        if hold is not None:
+            selector, text, seconds = hold
+            with self.waiting(what):
+                try:
+                    page.wait_for_function(
+                        """([before, selector]) => {
+                            const answer = document.querySelectorAll("#messages > .msg--assistant")[before];
+                            const body = answer && answer.querySelector(".msg__body");
+                            const started = body && body.textContent.trim().length > 0;
+                            return started || Boolean(answer && answer.querySelector(selector));
+                        }""",
+                        arg=[answers_before, selector],
+                        timeout=timeout_s * 1000,
+                    )
+                except PlaywrightTimeout:
+                    pass
+            shown = page.locator("#messages > .msg--assistant").nth(answers_before).locator(selector)
+            if shown.count():
+                self.caption(text)
+                shown.first.scroll_into_view_if_needed()
+                self.pause(seconds)
 
         # Cut: planning, retrieval and the model's thinking, until the answer's
         # first words appear (or it ends without streaming, like a refusal).
@@ -505,11 +539,16 @@ def scene_web(r: Recorder) -> None:
     r.close_gear()
     r.caption(r._caption)
     try:
-        r.ask("Search the web: who won the 2022 FIFA World Cup, and where was the final played?")
+        r.ask(
+            "Search the web: who won the 2022 FIFA World Cup, and where was the final played?",
+            hold=(".web-status", "The model chose to search the web, and says so while it does", 3),
+        )
         status = r.last_message().locator(".web-status")
         if status.count():
-            r.caption("The answer says it searched the web, and how many pages it read")
+            r.caption("Then how many pages it read")
             status.first.scroll_into_view_if_needed()
+        else:
+            r.skipped.append(("web", "the model did not search the web"))
         r.pause(2)
         r.expand_sources()
         web = r.last_message().locator('details.sources-block a[href^="http"]')
