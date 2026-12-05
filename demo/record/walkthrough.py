@@ -493,9 +493,10 @@ def scene_web(r: Recorder) -> None:
     if not r.api(f"/chat/chats/{r.chat_id()}").get("web_search_available"):
         raise Skip("no web search engine is configured (WEB_SEARCH_PROVIDER)")
     before = r.app_settings().get("web_search_provider")
-    r.begin("web", "Ground with web search: web pages join the notebook's passages, cited as links")
+    r.begin("web", "Web search is a tool: on Auto, the model searches when the question needs it")
     r.open_gear()
-    r.switch("#web-search", True)
+    r.page.select_option("#web-search", "auto")
+    r.pause(1.5)
     engine = r.page.locator("#web-engine")
     if engine.is_visible() and engine.locator('option[value="searxng"]').count():
         r.caption("The engine: self-hosted SearXNG, or the hosted Tavily API")
@@ -504,7 +505,11 @@ def scene_web(r: Recorder) -> None:
     r.close_gear()
     r.caption(r._caption)
     try:
-        r.ask("Who won the 2022 FIFA World Cup, and where was the final played?")
+        r.ask("Search the web: who won the 2022 FIFA World Cup, and where was the final played?")
+        status = r.last_message().locator(".web-status")
+        if status.count():
+            r.caption("The answer says it searched the web, and how many pages it read")
+            status.first.scroll_into_view_if_needed()
         r.pause(2)
         r.expand_sources()
         web = r.last_message().locator('details.sources-block a[href^="http"]')
@@ -516,7 +521,7 @@ def scene_web(r: Recorder) -> None:
         r.pause(3.5)
     finally:
         r.open_gear()
-        r.switch("#web-search", False)
+        r.page.select_option("#web-search", "off")
         r.close_gear()
         if before:
             r.put_app_settings({"web_search_provider": before})

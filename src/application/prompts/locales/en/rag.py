@@ -91,6 +91,12 @@ document_prompt = "\n".join(
 
 # Drives QueryPlanner.plan_query, the first step of every grounded answer.
 #
+# Version 4 (Langfuse: en/rag.plan_prompt v4). Adds step 4, the web search
+# tool: `web` says whether the answer needs the web and `web_query` what to
+# search. A notebook on "auto" web search (WebSearchMode) searches only when
+# `web` is true or its own sources return nothing. The examples are
+# off-topic, like the intent ones, so no notebook's subject leaks in.
+#
 # Version 3 (Langfuse: en/rag.plan_prompt v3). v2 said "in the user's
 # language" once, and llama3.1:8b still wrote English queries for an Arabic
 # question after English turns -- the Arabic passages that answered it were
@@ -158,6 +164,18 @@ plan_prompt = "\n".join(
         "- complex: one per part the message actually asks for, at most",
         "  {max_sub_queries}. Never add a part the user did not ask about, and never",
         "  repeat a part in different words.",
+        "",
+        "Step 4 - web: whether answering needs a web search, besides the user's documents.",
+        "- true: the message asks about current or recent events, news, today's prices,",
+        "  weather or schedules, or something a person's own documents would not hold;",
+        "  or it explicitly asks to search the web, look online or check the internet.",
+        "- false: anything else, including every chitchat message. Questions about the",
+        "  documents, their content, or general explanations are false.",
+        "web_query: a short search-engine query for it, in the new message's language.",
+        "Write it even when web is false.",
+        '  "What is the latest version of the tram app?" -> web true, web_query "tram app latest version"',
+        '  "Search online for reviews of the bakery" -> web true, web_query "bakery reviews"',
+        '  "Summarise the chapter on irrigation" -> web false',
     ]
 )
 

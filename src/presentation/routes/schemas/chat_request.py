@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from application.prompts.locales import SUPPORTED_LANGS
 from shared.constants import DEFAULT_CHAT_TITLE
+from shared.enums import WebSearchMode
 
 
 class RenameUserRequest(BaseModel):
@@ -149,13 +150,26 @@ class ChatSettingsRequest(BaseModel):
     chunk_size: int | None = Field(None, ge=100, le=8000)
     overlap_size: int | None = Field(None, ge=0, le=2000)
 
-    web_search: bool | None = None
+    # off | auto | always (WebSearchMode). A bool from an older client still
+    # works: true searched every question, so it is "always".
+    web_search: Literal["off", "auto", "always"] | None = None
 
     # A citation's highlight color for this notebook. Six-digit hex only —
     # the three-digit shorthand and named colors are rejected here rather
     # than normalised, so what is stored is always what a CSS/canvas color
     # value needs with no further parsing at render time.
     highlight_color: str | None = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+    @field_validator("web_search", mode="before")
+    @classmethod
+    def web_search_mode(cls, value):
+        if value is None:
+            return None
+        try:
+            return WebSearchMode.parse(value).value
+        except ValueError:
+            # Left as sent, so the Literal rejects it with a 422 naming the modes.
+            return value
 
     @model_validator(mode="after")
     def overlap_fits_chunk(self):

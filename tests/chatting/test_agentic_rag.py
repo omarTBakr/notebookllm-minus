@@ -61,8 +61,20 @@ class PlannerClient(FakeChatClient):
         return json.dumps(self.plan)
 
 
-def plan(intent, standalone, *queries):
-    return {"intent": intent, "standalone_query": standalone, "sub_queries": list(queries)}
+def plan(intent, standalone, *queries, web=False, web_query=""):
+    return {
+        "intent": intent,
+        "standalone_query": standalone,
+        "sub_queries": list(queries),
+        "web": web,
+        "web_query": web_query,
+    }
+
+
+def schema(intent, standalone, sub_queries, web=False, web_query=""):
+    return QueryPlanSchema(
+        intent=intent, standalone_query=standalone, sub_queries=sub_queries, web=web, web_query=web_query
+    )
 
 
 async def collect(service, question="the question", **kwargs):
@@ -81,7 +93,7 @@ def make(nlp, planner, answer="final answer"):
 
 
 def test_normalise_drops_duplicates_and_caps():
-    raw = QueryPlanSchema(intent="complex", standalone_query="  q  ", sub_queries=["a", " A ", "b", "c", "d"])
+    raw = schema("complex", "  q  ", ["a", " A ", "b", "c", "d"])
     result = normalise(raw, "q", max_sub_queries=3)
     assert result.sub_queries == ["a", "b", "c"]
     assert result.standalone_query == "q"
@@ -90,7 +102,7 @@ def test_normalise_drops_duplicates_and_caps():
 
 def test_simple_with_several_distinct_parts_is_complex():
     """v2 asks for exactly one query when simple; two distinct ones are parts."""
-    raw = QueryPlanSchema(intent="simple", standalone_query="q", sub_queries=["tower height", "library size"])
+    raw = schema("simple", "q", ["tower height", "library size"])
     assert normalise(raw, "q", 3).is_complex
 
 
@@ -145,14 +157,35 @@ def test_search_queries_add_the_question_only_when_the_planner_translated_it():
 
 
 def test_complex_with_one_part_left_is_simple():
-    raw = QueryPlanSchema(intent="complex", standalone_query="q", sub_queries=["a", "a"])
+    raw = schema("complex", "q", ["a", "a"])
     assert normalise(raw, "q", 3).intent == "simple"
 
 
 def test_chitchat_keeps_no_queries():
-    raw = QueryPlanSchema(intent="chitchat", standalone_query="hello", sub_queries=["hello"])
+    raw = schema("chitchat", "hello", ["hello"])
     result = normalise(raw, "hello", 3)
     assert result.intent == "chitchat" and result.sub_queries == []
+
+
+def test_the_web_decision_is_kept_and_a_blank_query_is_the_standalone_question():
+    result = normalise(
+        schema("simple", "Latest tram app?", ["tram app"], web=True, web_query="  tram   app 2026 "), "q", 3
+    )
+    assert result.web and result.web_query == "tram app 2026"
+
+    blank = normalise(schema("simple", "Latest tram app?", ["tram app"], web=True, web_query="  "), "q", 3)
+    assert blank.web_query == "Latest tram app?"
+
+
+def test_chitchat_never_needs_the_web():
+    result = normalise(schema("chitchat", "hello", ["hello"], web=True, web_query="hello"), "hello", 3)
+    assert result.web is False
+
+
+def test_the_plan_must_say_whether_it_needs_the_web():
+    """Required, like every field: a schema echo must not parse as a clean "no"."""
+    with pytest.raises(ValueError):
+        QueryPlanSchema(intent="simple", standalone_query="q", sub_queries=["q"])
 
 
 def test_history_is_trimmed_to_recent_turns():
@@ -166,6 +199,9 @@ async def test_planner_falls_back_on_unparseable_output():
     result = await plan_query(FakeChatClient(reply="not json at all"), "raw question", "en")
     assert result.fallback and result.intent == "simple"
     assert result.sub_queries == ["raw question"]
+    # With no plan to say otherwise, "auto" web search searches, as the
+    # setting did before it had modes.
+    assert result.web and result.web_query == "raw question"
 
 
 async def test_planner_sees_history_and_returns_the_plan():

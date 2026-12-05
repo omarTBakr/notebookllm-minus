@@ -42,10 +42,16 @@ rectangle "Grounded chat" {
   ]
   card US3_5 [
     **US-3.5  Ground an answer in the web too**
-    As a //reader//, I want a notebook to add web pages to its passages when I ask,
-    so that a question my sources do not cover still gets a cited answer.
+    As a //reader//, I want the model to search the web when my question needs it,
+    and to see that it is searching, so that a question my sources do not cover
+    still gets a cited answer.
     ----
-    * "Ground with web search" is a per-notebook setting; disabled when the server has no backend.
+    * "Ground with web search" is a per-notebook setting: Off, Auto or Always;
+      disabled when the server has no backend.
+    * Auto: the planner decides per question (recent events, outside facts, "search
+      the web"); a question the notebook finds nothing for is searched too.
+    * While it searches the answer shows "Searching the web for …", then how many
+      pages it read (or that the search failed).
     * Web pages are numbered after the notebook's passages and cited as links to the page.
     * Works on a notebook with no sources; small talk searches nothing.
     * SearXNG keeps the question on my own server; Tavily is a hosted option.

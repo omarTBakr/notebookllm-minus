@@ -122,4 +122,4 @@ curl -N -X POST localhost:8000/chat/chats/$CHAT/message \
 ## Known limits
 
 - The planner is one more model call before the first token.
-- With web search on, each part also gets its own web pages: [web-search grounding](18_web_search_grounding.md).
+- The plan also carries `web` and `web_query`, the web search tool's decision. With web search on Always, each part gets its own web pages. On Auto, every part does when the plan says the question needs the web, and otherwise only the parts the notebook found nothing for: [web-search grounding](18_web_search_grounding.md).

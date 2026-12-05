@@ -203,7 +203,7 @@ def _sse(text):
 
 async def test_the_web_toggle_is_off_and_unavailable_by_default(client, seed):
     body = (await client.get("/chat/chats/c1")).json()
-    assert body["web_search"] is False
+    assert body["web_search"] == "off"
     assert body["web_search_available"] is False
 
 
@@ -213,23 +213,40 @@ async def test_the_web_toggle_round_trips(client, seed, monkeypatch):
     monkeypatch.setenv("WEB_SEARCH_PROVIDER", "searxng")
     get_settings.cache_clear()
 
-    response = await client.patch("/chat/chats/c1/settings", json={"web_search": True})
+    for mode in ("auto", "always", "off"):
+        response = await client.patch("/chat/chats/c1/settings", json={"web_search": mode})
+        assert response.status_code == 200 and response.json()["web_search"] == mode
+        body = (await client.get("/chat/chats/c1")).json()
+        assert body["web_search"] == mode and body["web_search_available"] is True
 
-    assert response.status_code == 200 and response.json()["web_search"] is True
-    body = (await client.get("/chat/chats/c1")).json()
-    assert body["web_search"] is True and body["web_search_available"] is True
+
+async def test_an_old_client_sending_a_bool_still_switches_the_web(client, seed):
+    """Before the modes the setting was on/off; on searched every question."""
+    on = await client.patch("/chat/chats/c1/settings", json={"web_search": True})
+    assert on.status_code == 200 and on.json()["web_search"] == "always"
+    off = await client.patch("/chat/chats/c1/settings", json={"web_search": False})
+    assert off.status_code == 200 and off.json()["web_search"] == "off"
+
+
+async def test_an_unknown_web_mode_is_refused(client, seed):
+    response = await client.patch("/chat/chats/c1/settings", json={"web_search": "sometimes"})
+    assert response.status_code == 422
 
 
 async def test_a_notebook_with_the_web_on_cites_web_pages(client, seed, fake_providers):
     backend = _WebBackend()
     fake_providers._web_search = backend
-    await client.patch("/chat/chats/c1/settings", json={"web_search": True})
+    await client.patch("/chat/chats/c1/settings", json={"web_search": "always"})
 
     response = await client.post("/chat/chats/c1/message", json={"text": "what is new in halden?"})
 
     assert response.status_code == 200
     assert backend.queries, "the web was not searched"
-    meta = next(e for e in _sse(response.text) if e["type"] == "meta")
+    events = _sse(response.text)
+    # The UI is told the web is being searched, and what came of it.
+    steps = [e for e in events if e["type"] == "step" and e.get("phase") == "web"]
+    assert [e["status"] for e in steps] == ["searching", "done"] and steps[-1]["pages"] == 1
+    meta = next(e for e in events if e["type"] == "meta")
     web = [c for c in meta["citations"] if c.get("kind") == "web"]
     assert web and web[0]["url"] == "https://a.example/"
 

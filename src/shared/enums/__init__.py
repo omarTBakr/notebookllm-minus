@@ -6,14 +6,14 @@ import AssetType``. The subpackages are an internal filing system, so a name
 can move between them without touching the 65 modules that use it; this file
 is the whole public surface.
 
-    app       locales, logging, HTTP response messages
+    app       locales, logging, HTTP response messages, web search modes
     content   what an uploaded file is, how its text is extracted and split
     providers the LLM backends, and the tables translating to each vendor
     storage   which database, which collection, how vectors are indexed
     tasks     background work and the states it moves through
 """
 
-from .app import FileStatus, Language, LogFormat, LogLevel
+from .app import FileStatus, Language, LogFormat, LogLevel, WebSearchMode
 from .content import (
     CONVERTED_EXTENSIONS,
     GENERIC_CONTENT_TYPES,
@@ -102,4 +102,5 @@ __all__ = [
     "ProcessStatus",
     "ThinkingLevel",
     "TruncateMode",
+    "WebSearchMode",
 ]

@@ -111,7 +111,7 @@ Routes --> Web
 
 ChatService --> QueryPlanner
 ChatService --> AnswerLanguage : names the answer's language
-ChatService --> WebSearchService : web search on
+ChatService --> WebSearchService : web search tool (auto | always)
 WebSearchService --> WebSearchInterface : SearXNG or Tavily
 Deps --> AppSettingsService : guardrails switch, engine
 AppSettingsService --> DbProvider : app_settings

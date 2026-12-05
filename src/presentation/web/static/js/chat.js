@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { t } from "./i18n.js";
 import { citationLabel, citationTitle, isWebLink, linkedHint } from "./citation_label.js";
 import { renderInto } from "./markdown.js";
+import { usedWeb, webStatusText } from "./web_status.js";
 import { state } from "./state.js";
 import { $ } from "./dom.js";
 
@@ -357,6 +358,26 @@ function thinkingPanel() {
 /** Progress for a complex question: one line per part, ticked as each is
  * answered, then folded away once the combined answer starts streaming.
  */
+/** The "searching the web" line under an answer (see web_status.js).
+ *
+ * Live, it pulses while the search runs and settles on what was found; a
+ * reloaded answer gets the settled line alone (`event` null). One per answer:
+ * a complex question's parts are searched together.
+ */
+function webStatus(event = null) {
+  const line = document.createElement("p");
+  line.className = "web-status";
+  line.setAttribute("role", "status");
+  const set = (next) => {
+    // The model's own query, never HTML.
+    line.textContent = webStatusText(next, t);
+    line.classList.toggle("is-searching", next?.status === "searching");
+    line.classList.toggle("is-failed", Boolean(next?.failed));
+  };
+  set(event);
+  return { line, set };
+}
+
 function researchPanel(queries) {
   const details = document.createElement("details");
   details.className = "research";
@@ -402,6 +423,8 @@ export function renderMessage(message, { plain = false } = {}) {
     body.classList.add("md");
     renderInto(body, message.content);
     if (!plain) {
+      // The live "searching" line is not stored; web citations say it searched.
+      if (usedWeb(message.citations)) wrap.insertBefore(webStatus().line, body);
       if (message.citations?.length) wrap.append(citationsBlock(message.citations));
       wrap.append(answerActions(message.content));
     }
@@ -516,6 +539,7 @@ export async function answerTurn(
   let thinking = null;
   let reasoning = "";
   let research = null;
+  let web = null;
 
   // onRender, not a call after update(): see followEnd.
   const answerRender = frameRenderer(answer.body, { onRender: followEnd });
@@ -532,6 +556,14 @@ export async function answerTurn(
           research?.done(event.index);
         } else if (event.phase === "synthesis") {
           research?.writing();
+        } else if (event.phase === "web") {
+          // The web search tool: announced while it runs, then what it found.
+          if (!web) {
+            web = webStatus(event);
+            answer.wrap.insertBefore(web.line, answer.body);
+          } else {
+            web.set(event);
+          }
         }
         followEnd();
       } else if (event.type === "meta") {

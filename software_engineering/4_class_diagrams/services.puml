@@ -15,11 +15,13 @@ class ChatService {
   +reranker: RerankerInterface
   +input_guardrail: InputGuardrail
   +output_guardrail: OutputGuardrail
-  +answer_stream(chat_id, question, lang, history, ..., spoken): AsyncIterator[dict]
+  +answer_stream(chat_id, question, lang, history, ..., web_search: off|auto|always, spoken): AsyncIterator[dict]
   +build_prompt(question, hits, memory_hits, lang, numbers)
   +{static} to_citations(hits, names, pages)
   +{static} number_globally(parts)
   -_plan(question, lang, history): QueryPlan
+  -{static} _wants_web(mode, plan, notebook_hits, spoken): bool
+  -_search_web(queries, lang, found): step(web) events
   -_retrieve(chat_id, plan, searched, top_k, asset_ids, image, link_lookup)
   -_search_and_rerank(chat_id, queries, rerank_query, top_k, asset_ids, image_query)
   -_vector_cut(ranked, top_k)
@@ -34,6 +36,8 @@ class QueryPlan <<dataclass>> {
   +standalone_query: str
   +sub_queries: list[str]
   +fallback: bool
+  +web: bool
+  +web_query: str
   +is_complex: bool
 }
 class "QueryPlanner\n(plan_query)" as QueryPlanner <<module>> {
@@ -189,7 +193,7 @@ ChatService ..> Links : linked partners
 ProcessService ..> Linker : at assemble
 AssetIngestService ..> DocConvert : docx / pptx / epub / html
 ChatService --> MemoryService
-ChatService --> WebSearchService : web_search on
+ChatService --> WebSearchService : the web search tool\n(auto: planner decides; always)
 WebSearchService ..> UrlSourceService : reads pages
 QueryPlanner --> SG
 MemoryService --> SG
