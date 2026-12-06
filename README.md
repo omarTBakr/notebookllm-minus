@@ -138,6 +138,24 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 
 **Not yet:** private Google Sheets, and the video tile in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
 
+## Releases
+
+What each release added, newest first. The full notes (fixes, upgrade steps, known limits) are on each release's page.
+
+| Release | Date | Highlights |
+| --- | --- | --- |
+| Unreleased | | Studio infographic (a tall poster in the deck's themes, `.png` and `.svg` downloads); each document's digest made once at ingest, so every Studio tile reads key points instead of every chunk; the app's logo blinks wherever something is still working. |
+| [V9.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V9.0) | 2026-12-06 | Pick the slide deck's language (English or Arabic, whatever the sources are in); the deck's critic judges against a 14-rule blueprint, with code measuring the rules it can. |
+| [V8.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V8.0) | 2026-12-06 | Studio slide deck: real 16:9 slides in three themes, nine layouts, figures from your own documents, a `.pptx` download that matches the screen, and a critic whose edits code checks before applying. |
+| [V7.1](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V7.1) | 2026-12-05 | Web search becomes a tool the model decides to use: Off / Auto / Always per notebook, with a "Searching the web for …" pill. |
+| [V7.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V7.0) | 2026-12-04 | A new end-to-end walkthrough video; answers name their language, so an Arabic question after English turns is answered in Arabic. |
+| [V6.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V6.0) | 2026-12-04 | Talk to a notebook in Arabic and English (local Whisper and Piper/Kokoro voices); answers grounded in the web (SearXNG or Tavily); Studio reports and data tables; Word, PowerPoint, epub and HTML sources. |
+| [V5.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V5.0) | 2026-11-12 | Accounts with per-user isolation, agentic answering (plan, research part by part, combine), reranking, guardrails, Langfuse tracing, searchable and citable pictures, Ragas evaluation and Locust load tests. |
+| [V4.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V4.0) | 2026-10-03 | Links as sources (online PDFs, articles, YouTube, Google Sheets), spreadsheets row by row, Studio (mind map, flashcards, quiz), OpenRouter, and a three-tier code layout. |
+| [V3.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V3.0) | 2026-09-04 | Ingestion moves to Celery workers with a progress bar, recorded task runs, a sweep for abandoned runs, Flower, and one copy of a document per notebook. |
+| [V2.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V2.0) | 2026-08-25 | PostgreSQL + pgvector as a first-class backend with Alembic migrations; uploads no longer freeze the app; sentence-aware chunking. |
+| [V1.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V1.0) | 2026-08-22 | The RAG core: upload, ask, get cited answers; local-first with Ollama and swappable providers; a bilingual web UI; live reasoning and streaming. |
+
 ## Configuration
 
 `src/.env.example` documents every setting next to the values it accepts; a wrong value fails at

@@ -108,12 +108,14 @@ class PostgresChunkRepository(PostgresBaseRepository, ChunkRepository):
         except SQLAlchemyError as exc:
             raise DbError(f"Failed to write chunk summaries: {exc}") from exc
 
-    async def count_unsummarised(self, project_id: str) -> int:
+    async def count_unsummarised(self, project_id: str, asset_id: str | None = None) -> int:
         statement = (
             select(func.count())
             .select_from(ChunkRow)
             .where(ChunkRow.project_id == str(project_id), ChunkRow.summary == "")
         )
+        if asset_id is not None:
+            statement = statement.where(ChunkRow.asset_id == asset_id)
 
         try:
             async with self.session_factory() as db:

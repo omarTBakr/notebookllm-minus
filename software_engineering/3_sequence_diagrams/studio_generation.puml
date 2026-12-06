@@ -27,12 +27,19 @@ note right of llm
   the prompt, the thinking and the JSON, and every
   Studio call is capped at STUDIO_MAX_TOKENS.
 end note
-loop each batch of chunks
-  opt chunks with no summary yet
-    task -> sg : summarise_chunks (SummarySet, max_tokens=STUDIO_MAX_TOKENS)
-    task -> db : save the chunk summaries
+loop each document of the notebook
+  task -> db : its digest (asset_digests)
+  opt no ready digest, or its chunk count changed
+    opt chunks with no summary yet (10 per call)
+      task -> sg : summarise_chunks (SummarySet, max_tokens=STUDIO_MAX_TOKENS)
+      task -> db : save the chunk summaries
+    end
+    task -> sg : build_digest: windows of 40 summaries →\nDigestPointSet (key points citing a summary number)
+    task -> db : save the digest (when every chunk is summarised)
   end
-  task -> gen : generate(client, parser, summarised chunks)
+end
+loop each batch of digest points (3, then 10)
+  task -> gen : generate(client, parser, points shaped as summarised chunks)
   gen -> sg : prompt + schema (QuizSet / FlashcardSet / MindMapNodeSet /\nReportPointSet / TableFactSet / SlidePointSet / InfoFactSet),\nitems_per_batch (3; table 8; slides 4; infographic 6),\nmax_tokens=STUDIO_MAX_TOKENS, attempt_timeout=BATCH_ATTEMPT_TIMEOUT
   loop until valid or retries spent
     sg -> llm : generate_text(json_schema when supported)

@@ -72,6 +72,16 @@ Sources as a new document. Reasoning models stream their scratchpad into a colla
 shown, never stored. Generation can be stopped mid-answer and the partial reply is kept. Tiles
 with no backend yet are marked *soon*.
 
+Anything still working shows the app's logo with its eyes closing and opening
+(`static/img/logo-busy.svg`, the CSS class `busy` in `base.css`):
+- a Studio tile that is still reading or still adding
+- a source that is uploading or indexing
+- the "Thinking…" and "Researching…" lines
+- an answer that has no words yet
+
+The class comes off the moment the work ends, so the logo never outlives what it stands for. With
+reduce-motion on, the blink slows to once every four seconds.
+
 ## Settings
 
 | Setting | Does what |

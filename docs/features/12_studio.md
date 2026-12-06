@@ -17,10 +17,29 @@ passage or video moment.
   summaries onto the chunks, a batch per model call. Ingestion runs it after a document is stored
   (`INGEST_SUMMARISE`), Studio runs it for whatever is still missing, and whichever runs first
   saves the other the call.
-- **One streaming loop** (`src/application/tasks/jobs/studio.py`, `celery-studio`). The first
-  batch produces items in seconds and the set fills while it is being read; items are appended in
-  the database and the browser sees them on its next poll. A second run does no summarising, and
-  a worker killed mid-run loses only the batch in flight.
+- **Document digests** (`DigestService`, table `asset_digests`). Every tile generates from each
+  document's digest, never from every chunk summary: a 694-chunk book used to cost about 70
+  generation calls per tile, and now costs about 5.
+  - A digest is a document's key points, each citing the chunk it came from (and carrying that
+    chunk's figure, so a slide still shows it). It is made once, at ingest, by whichever summary
+    batch leaves the document fully summarised: each batch asks, and a claim (an insert that does
+    nothing when the row exists) lets exactly one build it.
+  - A document with no more chunks than `DIGEST_POINTS` (40) keeps its chunk summaries as its
+    digest, with no call. A longer one is read in windows of 40 summaries; each window is asked
+    for its share of the `DIGEST_POINTS` points (by size, at least 2), restated with their numbers
+    and names and citing a summary by its window-local number, which code maps back to the real
+    chunk. A point citing a number outside its window is dropped; a window whose call fails keeps
+    evenly spaced summaries, so a digest always covers the whole document.
+  - A document without a ready digest, or whose chunk count has changed, is digested by Studio
+    (after summarising whatever chunks still lack a summary) and the digest is stored, unless
+    chunks are still unsummarised, in which case it serves this run only. A digest is deleted
+    wherever its document's chunks are: re-ingest, source removal, notebook deletion.
+- **One streaming loop over the points** (`src/application/tasks/jobs/studio.py`,
+  `celery-studio`). First every document has a digest, then the points are fed to the tile in
+  batches of 3, then 10, so the first items arrive in seconds and the set fills while it is being
+  read; items are appended in the database and the browser sees them on its next poll. A second
+  run does no summarising and builds no digest, and a worker killed mid-run loses only the batch
+  in flight. The log line says how many points, chunks, summarising calls and digests a run used.
 - **`ArtifactService`** holds what the kinds share: numbering the summaries, calling the model,
   translating the answer back into real citations, refusing what cannot be traced.
   `FlashcardService`, `QuizService`, `MindMapService`, `ReportService`, `DataTableService`,
@@ -191,7 +210,7 @@ passage or video moment.
 
 ## Data
 
-`artifacts` (kind, status, items, error), migration `0009`; a new kind needs no migration; `chunk_summary` on chunks, `0008`.
+`artifacts` (kind, status, items, error), migration `0009`; a new kind needs no migration; `chunk_summary` on chunks, `0008`; `asset_digests` (one row per document: points, language, chunk count, status), `0016`, and a Mongo collection of the same name, unique on `asset_id`.
 
 ## Settings
 
@@ -202,13 +221,14 @@ its thinking on.
 | --- | --- |
 | `STUDIO_NUM_CTX` | Ollama context window of the Studio client: prompt, thinking and JSON (default 16384; the 4096 default stopped a reasoning model mid-thought) |
 | `STUDIO_MAX_TOKENS` | output cap of each Studio call (summaries, item batches, mind-map outline), thinking included (default 12288) |
+| `DIGEST_POINTS` | key points in each document's digest, which every tile generates from (default 40, 10–200). A document with no more chunks than this keeps its chunk summaries |
 | `STUDIO_SLIDES_REVIEW_ROUNDS` | critique rounds a slide deck gets: each is one critic call whose checked edits are applied (default 3, at most 5; 0 skips the critique) |
 | `STUDIO_TASK_SOFT_TIME_LIMIT` | the Studio task's own soft time limit (default 1800 s); must be below `CELERY_TASK_TIME_LIMIT`. A run that hits it is marked failed and keeps its items |
 
 ## Tests
 
 `tests/tasks/test_studio.py`, `test_ingest_summarise.py`, `tests/api/test_studio.py`,
-`tests/domain/test_mind_map.py`, `tests/domain/test_report_and_table.py`, `tests/domain/test_slide_deck.py`, `tests/domain/test_infographic.py`, `tests/contracts/test_locale_prompts.py`,
+`tests/domain/test_mind_map.py`, `tests/domain/test_report_and_table.py`, `tests/domain/test_slide_deck.py`, `tests/domain/test_infographic.py`, `tests/domain/test_digest.py`, `tests/contracts/test_locale_prompts.py`,
 `tests/frontend/artifact_items.test.mjs`, `tests/frontend/studio_export.test.mjs`, `tests/frontend/infographic_svg.test.mjs`.
 
 ## Diagrams
@@ -249,3 +269,7 @@ its thinking on.
   an unusually long word can run close to a card's edge.
 - The PNG is painted by the browser from the SVG; a browser that will not draw an SVG with
   embedded fonts onto a canvas says so and the `.svg` still downloads.
+- Every tile draws on the digests, so a long document's flashcards, quiz or table can only
+  cover what its `DIGEST_POINTS` points kept: a 694-chunk book gives about 40 points, not 694
+  summaries. Raise `DIGEST_POINTS` for wider coverage at the cost of more generation calls; an
+  existing digest is not remade when the setting changes, only when its document does.

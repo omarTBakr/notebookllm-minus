@@ -65,9 +65,20 @@ rectangle "Studio" {
     * It uses the slide deck's three themes, and downloads as a .png or .svg that
       matches the screen; an Arabic poster reads right to left.
   ]
+  card US5_6 [
+    **US-5.6  Studio from a digest made once**
+    As a //reader//, I want each document summarised once, while it is added,
+    so that every Studio tile is quick and a long book does not cost seventy calls a tile.
+    ----
+    * Each document gets a digest of key points (DIGEST_POINTS, 40) when its summaries are done;
+      every point still opens the page it came from.
+    * Every tile is generated from the digests; a second tile builds no digest.
+    * A document whose digest is missing or out of date is digested by Studio itself.
+  ]
 }
 US5_1 -[hidden]down- US5_2
 US5_2 -[hidden]down- US5_3
 US5_3 -[hidden]down- US5_4
 US5_4 -[hidden]down- US5_5
+US5_5 -[hidden]down- US5_6
 @enduml

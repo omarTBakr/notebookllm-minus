@@ -28,6 +28,7 @@ from ..interfaces.asset_repository import AssetRepository
 from ..interfaces.auth_session_repository import AuthSessionRepository
 from ..interfaces.chat_repository import ChatRepository
 from ..interfaces.chunk_repository import ChunkRepository
+from ..interfaces.digest_repository import DigestRepository
 from ..interfaces.ingest_batch_repository import IngestBatchRepository
 from ..interfaces.message_repository import MessageRepository
 from ..interfaces.personal_user_info_repository import PersonalUserInfoRepository
@@ -43,6 +44,7 @@ from .asset_repository import PostgresAssetRepository
 from .auth_session_repository import PostgresAuthSessionRepository
 from .chat_repository import PostgresChatRepository
 from .chunk_repository import PostgresChunkRepository
+from .digest_repository import PostgresDigestRepository
 from .ingest_batch_repository import PostgresIngestBatchRepository
 from .message_repository import PostgresMessageRepository
 from .personal_user_info_repository import PostgresPersonalUserInfoRepository
@@ -178,6 +180,9 @@ class PostgresProvider(DbProvider):
 
     def chunks(self) -> ChunkRepository:
         return PostgresChunkRepository(self._sessions())
+
+    def digests(self) -> DigestRepository:
+        return PostgresDigestRepository(self._sessions())
 
     def ingest_batches(self) -> IngestBatchRepository:
         return PostgresIngestBatchRepository(self._sessions())

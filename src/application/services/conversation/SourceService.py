@@ -9,6 +9,7 @@ from data.models import (
     Chat,
     ChatModel,
     ChunkModel,
+    DigestModel,
     Project,
     ProjectModel,
     TaskModel,
@@ -201,6 +202,7 @@ class SourceService(BaseService):
 
         # --- chunks ---
         removed_chunk_ids = await self.chunks.delete_chunks_for_asset(project_object_id, asset_id)
+        await DigestModel(db).delete_for_asset(asset_id)
 
         # --- the asset itself ---
         await self.assets.delete_asset(asset_id)

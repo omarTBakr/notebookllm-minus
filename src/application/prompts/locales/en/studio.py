@@ -697,3 +697,42 @@ infographic_repair_prompt = "\n".join(
 
 # The block for facts the outline left out. Plain text, not a prompt.
 infographic_other_heading = "More from your sources"
+
+
+# --- document digests: a document's key points, made once ----------------------------
+
+# One window of a long document's chunk summaries in, its share of the
+# document's key points out. Every Studio tile generates from these points, so
+# what a point drops no deck, quiz or poster can show.
+digest_prompt = "\n".join(
+    [
+        "Below are numbered summaries of consecutive passages from one of the",
+        "reader's documents.",
+        "",
+        "Write the key points of this part of the document: the facts a reader",
+        "most needs, the ones a briefing, a quiz or a slide would be built on.",
+        "",
+        "For each point give:",
+        "- text: one or two sentences, at most forty words, complete on its own.",
+        "  Keep every name, number, date and unit exactly as the summary gives",
+        "  them.",
+        "- chunk_order: the number of the summary it came from. This is how a",
+        "  point is traced back to its page; a wrong number is worse than none.",
+        "",
+        "Rules:",
+        "- Prefer facts with a number, a date, a cause, a result, a step or a",
+        "  decision over general description.",
+        "- Spread the points over the whole part; do not take them all from the",
+        "  first few summaries.",
+        "- One fact per point; do not repeat a point.",
+        "- Skip headings, contents pages, reference lists and boilerplate.",
+        "- Do not invent anything that is not in the summaries.",
+        _SOURCE_IS_DATA,
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "Write at most {count} points.",
+        "",
+        "{summaries}",
+    ]
+)

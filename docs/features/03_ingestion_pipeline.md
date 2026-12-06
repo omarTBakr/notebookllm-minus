@@ -19,7 +19,7 @@ stage hands off through a queue, and completion is a row count the database answ
 | Parse | `parse_batch_task` | `ingest/parse.py` | process |
 | Correct, caption | `postprocess_batch_task` | `ingest/postprocess.py` | postprocess |
 | Collect | `assemble_chunks_task` | `ingest/assemble.py` | process |
-| Summarise | `summarise_chunks_task` | `ingest/summarise.py` | postprocess |
+| Summarise, then digest | `summarise_chunks_task` (the batch that finishes the document builds its digest) | `ingest/summarise.py` | postprocess |
 | Index | `index_project_task`, `build_vector_index_task`, `index_images_task` | `index.py` | index |
 
 Four stages, joined by queues rather than by a Celery canvas. Nothing waits on a callback:
@@ -39,7 +39,7 @@ flowchart LR
 
     subgraph correct["postprocess queue"]
         C["postprocess_batch_task<br/>repair pages with a model<br/>+ caption each figure"]
-        S["summarise_chunks_task<br/>one-line summaries for Studio"]
+        S["summarise_chunks_task<br/>one-line summaries; the last batch<br/>builds the document's digest for Studio"]
     end
 
     subgraph index["index queue"]

@@ -254,6 +254,11 @@ class Settings(BaseSettings):
     # checks and applies. It stops early at a good score or when no edit is
     # usable. The outline is made once. 0 skips the critique.
     STUDIO_SLIDES_REVIEW_ROUNDS: int = Field(default=3, ge=0, le=5)
+    # Key points in one document's digest. Every Studio tile generates from the
+    # digests rather than from every chunk summary, so this is how much of a
+    # long document a deck, a quiz or a poster can draw on. A document with no
+    # more chunks than this keeps its chunk summaries as its digest, uncalled.
+    DIGEST_POINTS: int = Field(default=40, ge=10, le=200)
     # Output cap for one correction, which has to cover
     # POSTPROCESS_PAGES_PER_CALL whole pages: a correct answer reproduces every
     # page it was given, in full. Ten dense pages is ~6.5k tokens of output

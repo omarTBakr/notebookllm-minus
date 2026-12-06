@@ -45,10 +45,13 @@ from .studio import (
     FlashcardService,
     InfographicService,
     MindMapService,
+    PointChunk,
     QuizService,
     ReportService,
     SlideDeckService,
     StudioService,
+    as_chunks,
+    build_digest,
     summarise_chunks,
 )
 
@@ -61,6 +64,9 @@ __all__ = [
     "ConversationService",
     "DataService",
     "DataTableService",
+    "PointChunk",
+    "as_chunks",
+    "build_digest",
     "InfographicService",
     "FetchQueue",
     "FlashcardService",

@@ -147,6 +147,12 @@ class InfographicService {
   +items_per_batch = 6
   +finalize(): outline → fit_blocks → check_poster\n  → (repair once, keep the better) → settle → arrange
 }
+class "DigestService" as Digest <<module>> {
+  +build_digest(client, parser, chunks, target=DIGEST_POINTS): points
+  +as_chunks(points, asset_id): PointChunk[]
+  +shares(total, target), evenly(window, count)
+}
+Digest ..> Summary : reads the chunk summaries
 class "text_checks" as TextChecks <<module>> {
   +number_values(text), new_numbers(new, context)
   +wrong_language(text, language), unit_of(text)

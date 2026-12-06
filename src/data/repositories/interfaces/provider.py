@@ -6,6 +6,7 @@ from .asset_repository import AssetRepository
 from .auth_session_repository import AuthSessionRepository
 from .chat_repository import ChatRepository
 from .chunk_repository import ChunkRepository
+from .digest_repository import DigestRepository
 from .ingest_batch_repository import IngestBatchRepository
 from .message_repository import MessageRepository
 from .personal_user_info_repository import PersonalUserInfoRepository
@@ -80,6 +81,10 @@ class DbProvider(ABC):
     @abstractmethod
     def chunks(self) -> ChunkRepository:
         pass
+
+    @abstractmethod
+    def digests(self) -> DigestRepository:
+        """Each document's digest, read by Studio."""
 
     @abstractmethod
     def ingest_batches(self) -> IngestBatchRepository:

@@ -12,6 +12,7 @@ in the task that drives the batching.
 
 from .ArtifactService import ITEMS_PER_BATCH, ArtifactService
 from .DataTableService import DataTableService
+from .DigestService import PointChunk, as_chunks, build_digest
 from .FlashcardService import FlashcardService
 from .InfographicService import InfographicService
 from .MindMapService import MindMapService
@@ -25,6 +26,9 @@ __all__ = [
     "ITEMS_PER_BATCH",
     "ArtifactService",
     "DataTableService",
+    "PointChunk",
+    "as_chunks",
+    "build_digest",
     "FlashcardService",
     "InfographicService",
     "MindMapService",

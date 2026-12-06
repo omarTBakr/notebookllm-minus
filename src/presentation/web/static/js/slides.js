@@ -277,6 +277,7 @@ function render() {
 
   if (note) {
     note.textContent = status === "generating" ? (items.length ? t("studioStillAdding") : t("studioWorking")) : "";
+    note.classList.toggle("busy", status === "generating");
     note.hidden = !note.textContent;
   }
 

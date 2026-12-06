@@ -324,8 +324,12 @@ class FakeChunkRepository:
 
         return written
 
-    async def count_unsummarised(self, project_id) -> int:
-        return sum(1 for c in self.items if c.project_id == project_id and not c.summary)
+    async def count_unsummarised(self, project_id, asset_id=None) -> int:
+        return sum(
+            1
+            for c in self.items
+            if str(c.project_id) == str(project_id) and not c.summary and (asset_id is None or c.asset_id == asset_id)
+        )
 
     async def count_project_chunks(self, project_id, asset_id=None):
         # asset_id mirrors the real repositories, which scope the count the
@@ -499,6 +503,36 @@ class FakeArtifactRepository:
             del self.items[key]
 
         return len(doomed)
+
+
+class FakeDigestRepository:
+    """In-memory digests, one per asset, claim single-winner like the real ones."""
+
+    def __init__(self):
+        self.items: dict = {}
+
+    async def get(self, asset_id):
+        return self.items.get(asset_id)
+
+    async def claim(self, asset_id, project_id):
+        from data.models.digest import DocumentDigest
+
+        if asset_id in self.items:
+            return False
+        self.items[asset_id] = DocumentDigest(asset_id=asset_id, project_id=project_id)
+        return True
+
+    async def save(self, digest):
+        self.items[digest.asset_id] = digest.model_copy(deep=True)
+
+    async def delete_for_asset(self, asset_id):
+        return 1 if self.items.pop(asset_id, None) else 0
+
+    async def delete_for_project(self, project_id):
+        gone = [a for a, d in self.items.items() if d.project_id == project_id]
+        for asset_id in gone:
+            del self.items[asset_id]
+        return len(gone)
 
 
 class FakeTaskRepository:
@@ -679,6 +713,7 @@ class FakeDb:
         self._projects = FakeProjectRepository()
         self._assets = FakeAssetRepository()
         self._artifacts = FakeArtifactRepository()
+        self._digests = FakeDigestRepository()
         self._auth_sessions = FakeAuthSessionRepository()
         self._app_settings = FakeAppSettingsRepository()
         self._chunks = FakeChunkRepository()
@@ -722,6 +757,9 @@ class FakeDb:
 
     def artifacts(self):
         return self._artifacts
+
+    def digests(self):
+        return self._digests
 
     def chunks(self):
         return self._chunks

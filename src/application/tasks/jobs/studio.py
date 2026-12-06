@@ -32,10 +32,21 @@ from application.services import (
     QuizService,
     ReportService,
     SlideDeckService,
+    as_chunks,
+    build_digest,
     summarise_chunks,
 )
 from celery_app import SETTINGS, celery_app
-from data.models import Artifact, ArtifactModel, ChatModel, ChunkModel, ProjectModel
+from data.models import (
+    Artifact,
+    ArtifactModel,
+    ChatModel,
+    ChunkModel,
+    DigestModel,
+    DigestStatus,
+    DocumentDigest,
+    ProjectModel,
+)
 from shared.enums import ArtifactKind, ArtifactStatus, TaskStage
 from shared.exceptions import CeleryTaskError, StructuredOutputError
 from shared.utils import get_logger
@@ -169,62 +180,67 @@ async def _run_generation(chat_id: str, kind: str, task_id: str | None = None, l
             produced = 0
             seen = 0
             summarised_calls = 0
-            batch: list = []
+            digests_built = 0
 
-            async def flush(batch):
-                nonlocal produced, seen, summarised_calls
+            # --- Phase 1: every document has a digest. Normally made at ingest;
+            # a document without one (or with a stale one) is summarised where
+            # summaries are missing and digested here, and both are kept.
+            documents: dict[str, list] = {}
+            async for chunk in chunk_model.iter_project_chunks(project.id):
+                documents.setdefault(chunk.asset_id, []).append(chunk)
 
-                # Only chunks that have never been summarised cost a call. A second
-                # run over the same notebook does none at all.
-                pending = [c for c in batch if not c.summary]
+            digests = DigestModel(db)
+            points: list = []
+            for asset_id, chunks in documents.items():
+                chunks.sort(key=lambda c: c.chunk_order)
+                digest = await digests.get(asset_id)
+                if digest is None or not digest.ready_for(len(chunks)):
+                    for start in range(0, len(chunks), SUMMARY_BATCH):
+                        batch = chunks[start : start + SUMMARY_BATCH]
+                        # Only chunks that have never been summarised cost a call.
+                        pending = [c for c in batch if not c.summary]
+                        if pending:
+                            await recorder.stage(TaskStage.SUMMARISING.value, seen + start, total)
+                            fresh = await summarise_chunks(client, summary_parser, pending)
+                            await chunk_model.set_chunk_summaries(fresh)
+                            summarised_calls += 1
+                            if len(fresh) < len(pending):
+                                # Left unsummarised on purpose, so a later run retries them.
+                                logger.warning(
+                                    "Model summarised %d of %d chunk(s); the rest stay unsummarised for a later run",
+                                    len(fresh),
+                                    len(pending),
+                                )
+                            for chunk in pending:
+                                chunk.summary = fresh.get(str(chunk.id), "")
+                    await recorder.stage(TaskStage.SUMMARISING.value, seen + len(chunks), total)
+                    digest = DocumentDigest(
+                        asset_id=asset_id,
+                        project_id=chat_id,
+                        language=getattr(summary_parser, "lang", "") or "",
+                        chunk_count=len(chunks),
+                        status=DigestStatus.READY,
+                        points=await build_digest(client, summary_parser, chunks),
+                    )
+                    # A digest missing summaries is kept for this run, not stored:
+                    # the next run summarises the gap and makes a whole one.
+                    if all(c.summary for c in chunks):
+                        await digests.save(digest)
+                    digests_built += 1
+                seen += len(chunks)
+                points += as_chunks(digest.points, asset_id)
 
-                if pending:
-                    await recorder.stage(TaskStage.SUMMARISING.value, seen, total)
-                    fresh = await summarise_chunks(client, summary_parser, pending)
-                    await chunk_model.set_chunk_summaries(fresh)
-                    summarised_calls += 1
-
-                    missing = len(pending) - len(fresh)
-
-                    if missing:
-                        # Left unsummarised on purpose, so a later run retries them.
-                        # Worth a line: silently summarising 6 of 10 chunks every
-                        # batch would halve the deck with nothing to show for it.
-                        logger.warning(
-                            "Model summarised %d of %d chunk(s); the rest stay unsummarised for a later run",
-                            len(fresh),
-                            len(pending),
-                        )
-
-                    for chunk in batch:
-                        if not chunk.summary:
-                            chunk.summary = fresh.get(str(chunk.id), "")
-
-                usable = [c for c in batch if c.summary]
-
-                if not usable:
-                    return
-
-                await recorder.stage(TaskStage.GENERATING.value, seen, total)
-                items = await controller.generate(client, parser, usable)
-
+            # --- Phase 2: the tile, from the points. Small first, then full size
+            # (see FIRST_BATCH), so the first items are on screen in seconds.
+            at, size = 0, FIRST_BATCH
+            while at < len(points):
+                batch = points[at : at + size]
+                await recorder.stage(TaskStage.GENERATING.value, at, len(points))
+                items = await controller.generate(client, parser, batch)
                 if items:
                     produced = await artifacts.append_items(artifact_id, items)
-
-            # Small first, then full size: see FIRST_BATCH.
-            target = min(FIRST_BATCH, total)
-
-            async for chunk in chunk_model.iter_project_chunks(project.id):
-                batch.append(chunk)
-                seen += 1
-
-                if len(batch) >= target:
-                    await flush(batch)
-                    batch = []
-                    target = SUMMARY_BATCH
-
-            if batch:
-                await flush(batch)
+                at += size
+                size = SUMMARY_BATCH
 
             await _finalize(controller, client, parser, artifacts, chat_id, artifact_kind)
 
@@ -238,16 +254,21 @@ async def _run_generation(chat_id: str, kind: str, task_id: str | None = None, l
                 "items": produced,
                 "chunks_seen": total,
                 "summarising_calls": summarised_calls,
+                "digests_built": digests_built,
+                "digest_points": len(points),
             }
             await recorder.succeeded(result)
 
             logger.info(
-                "Generated %d %s item(s) for notebook %r from %d chunk(s), %d summarising call(s)",
+                "Generated %d %s item(s) for notebook %r from %d digest point(s) of %d chunk(s); "
+                "%d summarising call(s), %d digest(s) built",
                 produced,
                 kind,
                 chat_id,
+                len(points),
                 total,
                 summarised_calls,
+                digests_built,
             )
 
             return result

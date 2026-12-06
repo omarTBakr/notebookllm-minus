@@ -22,6 +22,7 @@ ANSWERING = {
 GENERATING = {
     "studio": (
         "summarise_prompt",
+        "digest_prompt",
         "flashcards_prompt",
         "quiz_prompt",
         "mindmap_prompt",
