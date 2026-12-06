@@ -2,9 +2,10 @@
 
 ## What it does
 
-Generates a **mind map**, **flashcards**, a **quiz**, a **briefing report**, a **data table** and a
-**slide deck** from a notebook's own sources. Every node, card, question, finding, table value and
-bullet carries the chunk it came from, and opens that page, passage or video moment.
+Generates a **mind map**, **flashcards**, a **quiz**, a **briefing report**, a **data table**, a
+**slide deck** and an **infographic** from a notebook's own sources. Every node, card, question,
+finding, table value, bullet and poster fact carries the chunk it came from, and opens that page,
+passage or video moment.
 
 ## How it works
 
@@ -22,9 +23,11 @@ bullet carries the chunk it came from, and opens that page, passage or video mom
   a worker killed mid-run loses only the batch in flight.
 - **`ArtifactService`** holds what the kinds share: numbering the summaries, calling the model,
   translating the answer back into real citations, refusing what cannot be traced.
-  `FlashcardService`, `QuizService`, `MindMapService`, `ReportService`, `DataTableService` and
-  `SlideDeckService` each declare their schema, prompt and item field (and `items_per_batch`, 3 by default, 8 for a
-  table's one-fact items).
+  `FlashcardService`, `QuizService`, `MindMapService`, `ReportService`, `DataTableService`,
+  `SlideDeckService` and `InfographicService` each declare their schema, prompt and item field (and
+  `items_per_batch`, 3 by default, 8 for a table's one-fact items, 6 for a poster's facts). The
+  checks code makes on generated words (numbers compared by value, the language counted in words,
+  a number's unit) live in `text_checks.py`, shared by the deck and the poster.
 - **Reports** (`ReportService`).
   - Each batch yields findings: a heading, two or three sentences, and a citation.
   - A final pass sees every finding and returns a title, an executive summary, and the sections
@@ -130,6 +133,47 @@ bullet carries the chunk it came from, and opens that page, passage or video mom
     theme: python-pptx draws every slide on a blank page from the shared design, with the
     theme's background, the figures cut from their documents, and speaker notes holding the
     model's notes and the source names.
+- **Infographics** (`InfographicService`). One tall poster: a headline, then up to six blocks,
+  then the takeaway and the sources.
+  - **The language is asked for**, as for a deck: "Which language should the infographic be
+    in?" before each new poster and on Generate again, remembered separately from the deck's
+    choice. It goes to `POST …/studio/infographic?language=ar`; the first item records
+    `info_language`.
+  - Each batch yields facts of at most ~14 words, each with its `kind` (`stat`, `date`, `step`,
+    `point`) and, kept apart, the number as the source writes it (`value`, with `label`) and the
+    `date`. Until the poster is laid out, the panel draws them as one list.
+  - A final pass sees every fact and returns a title, a subtitle, a takeaway and blocks naming
+    their facts. Code keeps a block only if its facts can carry it (`fit_blocks`):
+
+    | Block | Drawn as | Kept when |
+    | --- | --- | --- |
+    | `stats` | number tiles | 2–4 facts that each hold a number; one stats block per poster |
+    | `chart` | horizontal bars | 3–8 facts whose numbers share a unit (percent, one currency, or plain counts); the bars are measured by code from the numbers, never given by the model |
+    | `timeline` | dated events on a line | 3–6 facts with a year; sorted by code |
+    | `steps` | numbered stages | 3–6 facts, in the model's order |
+    | `compare` | two labelled columns | both labels given and 2–3 facts a side |
+    | `points` | a list | always; the fallback |
+
+    A block that does not fit becomes points when it still has two facts. A fact sits in one
+    block; facts no block claims close the poster under "More from your sources" (at most 6).
+    A bare year is a date, never a quantity, so it is not charted.
+  - **Checks, then one repair round.** Code checks the words (`check_poster`): the title,
+    subtitle, takeaway, headings and labels in the language asked for; no number in the title,
+    subtitle or takeaway that no fact gives (compared by value); titles over 10 words, headings
+    over 6, a takeaway over 25; fewer than two blocks drawn; more than half the facts in no
+    block; and every block it had to refuse, with the reason. If anything is found, the outline
+    is asked for once more with the problems listed, and the outline with fewer problems is
+    kept. What is still wrong is settled by code: a title with an invented number or in the
+    wrong language gives way to the first block's heading, and such a subtitle or takeaway is
+    left out. The log lists the blocks kept and refused, the problems, and which outline won.
+  - **How it looks.** `infographic_svg.js` draws the poster as an SVG 1080 units wide in one of
+    the slide deck's three themes (from `GET …/slide_deck/themes`, so there is still one design),
+    with the theme picker remembered per browser. The app shows that SVG itself: each fact opens
+    its source on click, and **Enlarge** shows the poster at reading size over the page. **Download
+    .svg** is the same picture with the app's IBM Plex Sans Arabic fonts embedded (it carries
+    Latin too), and **Download .png** is painted from that SVG in the browser at twice the size,
+    so the files match the screen without a server-side renderer. An Arabic poster runs right to
+    left with every box mirrored. "Copy as Markdown" gives the blocks as headings and lists.
 - **Quiz answers** are written by the model as text and matched to an option by code, because a
   model asked for the index of the right answer was mostly wrong.
 - Output is schema-validated structured output; see
@@ -140,7 +184,7 @@ bullet carries the chunk it came from, and opens that page, passage or video mom
 
 | Method | Path | |
 | --- | --- | --- |
-| `POST` | `/chat/chats/{chat_id}/studio/{kind}` | generate `mindmap`, `flashcards`, `quiz`, `report`, `data_table` or `slide_deck` (`202`, or `200` with the run already going). `?language=en\|ar` writes it in that language instead of the notebook's (`400` for another) |
+| `POST` | `/chat/chats/{chat_id}/studio/{kind}` | generate `mindmap`, `flashcards`, `quiz`, `report`, `data_table`, `slide_deck` or `infographic` (`202`, or `200` with the run already going). `?language=en\|ar` writes it in that language instead of the notebook's (`400` for another) |
 | `GET` | `/chat/chats/{chat_id}/studio/{kind}` | the latest set, with progress and, when it failed, the reason |
 | `GET` | `/chat/chats/{chat_id}/studio/slide_deck/pptx?theme=` | the finished deck as `.pptx` in a theme (`midnight`, `paper`, `ocean`; another name gives the default). `404` with no deck, `409` while it is generating or failed |
 | `GET` | `/chat/chats/{chat_id}/studio/slide_deck/themes` | the slide design the viewer draws from: themes, background art, box geometry, type sizes, labels |
@@ -164,8 +208,8 @@ its thinking on.
 ## Tests
 
 `tests/tasks/test_studio.py`, `test_ingest_summarise.py`, `tests/api/test_studio.py`,
-`tests/domain/test_mind_map.py`, `tests/domain/test_report_and_table.py`, `tests/domain/test_slide_deck.py`, `tests/contracts/test_locale_prompts.py`,
-`tests/frontend/artifact_items.test.mjs`, `tests/frontend/studio_export.test.mjs`.
+`tests/domain/test_mind_map.py`, `tests/domain/test_report_and_table.py`, `tests/domain/test_slide_deck.py`, `tests/domain/test_infographic.py`, `tests/contracts/test_locale_prompts.py`,
+`tests/frontend/artifact_items.test.mjs`, `tests/frontend/studio_export.test.mjs`, `tests/frontend/infographic_svg.test.mjs`.
 
 ## Diagrams
 
@@ -175,7 +219,7 @@ its thinking on.
 
 - The **Audio Overview** card opens the spoken conversation with the notebook (an orb over the
   chat; see [voice conversation](19_voice_conversation.md)) when voice mode is set up. The video
-  and infographic tiles are placeholders:
+  tile is a placeholder:
   [roadmap](../roadmap/studio_audio_slides_video_reports.md).
 - A report or table is written from the one-line summaries, never the raw text, like every
   Studio set: a value the summary dropped cannot reach the table.
@@ -200,3 +244,8 @@ its thinking on.
 - A bullet the repair moves keeps its new slide's title, which may not mention it; a document
   with only one bullet still gets a slide of its own.
 - A deck whose run stopped before the final pass keeps each bullet's source summary on its item.
+- An infographic is written from the one-line summaries too, so it can only chart the numbers
+  they kept. Text on the poster is wrapped by an estimate of character widths, not measured, so
+  an unusually long word can run close to a card's edge.
+- The PNG is painted by the browser from the SVG; a browser that will not draw an SVG with
+  embedded fonts onto a canvas says so and the `.svg` still downloads.

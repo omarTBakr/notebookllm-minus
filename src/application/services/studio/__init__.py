@@ -13,6 +13,7 @@ in the task that drives the batching.
 from .ArtifactService import ITEMS_PER_BATCH, ArtifactService
 from .DataTableService import DataTableService
 from .FlashcardService import FlashcardService
+from .InfographicService import InfographicService
 from .MindMapService import MindMapService
 from .QuizService import QuizService
 from .ReportService import ReportService
@@ -25,6 +26,7 @@ __all__ = [
     "ArtifactService",
     "DataTableService",
     "FlashcardService",
+    "InfographicService",
     "MindMapService",
     "QuizService",
     "ReportService",

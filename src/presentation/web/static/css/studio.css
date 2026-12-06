@@ -1006,3 +1006,39 @@
 .slides--choosing #slides-thumbs,
 .slides--choosing .artifact__actions { display: none; }
 .slides-language__choices .btn.is-picked { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); font-weight: 600; }
+
+/* --- the infographic: one tall SVG poster ------------------------------------------- */
+/* The poster is taller than the column: it scrolls in its own box, with the
+   toolbar and the downloads kept in view above and below it. */
+.infographic {
+  max-block-size: calc(100vh - 250px);
+  min-block-size: 160px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+  border-radius: 10px;
+}
+.infographic::-webkit-scrollbar { inline-size: 8px; }
+.infographic::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 4px; }
+.infographic svg { display: block; inline-size: 100%; block-size: auto; border-radius: 10px; box-shadow: 0 2px 14px rgb(0 0 0 / 0.18); }
+.infographic .info-fact.is-citable { cursor: pointer; }
+.infographic .info-fact.is-citable:hover { opacity: 0.82; }
+.infographic:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Enlarged: the poster over the page at reading size, scrolled. */
+.infographic--expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: auto;
+  max-block-size: none;
+  padding: 28px 0 56px;
+  border-radius: 0;
+  background: rgb(0 0 0 / 0.78);
+}
+.infographic--expanded svg { inline-size: min(94vw, 760px); margin-inline: auto; }
+.infographic--expanded .slides__hint { position: fixed; }
+.infographic--choosing .slides-toolbar,
+.infographic--choosing #infographic-body,
+.infographic--choosing .artifact__actions { display: none; }

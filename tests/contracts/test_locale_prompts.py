@@ -32,6 +32,8 @@ GENERATING = {
         "datatable_columns_prompt",
         "slides_prompt",
         "slides_outline_prompt",
+        "infographic_prompt",
+        "infographic_outline_prompt",
     ),
 }
 

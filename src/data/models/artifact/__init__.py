@@ -18,6 +18,7 @@ document or to open the page it came from.
 
 from .datatable import TableColumn, TableColumns, TableFact, TableFactSet
 from .flashcard import Flashcard, FlashcardSet
+from .infographic import InfoBlock, InfoFact, InfoFactSet, InfographicOutline
 from .mindmap import MindMapBranch, MindMapNode, MindMapNodeSet, MindMapOutline
 from .quiz import QuizQuestion, QuizSet
 from .record import Artifact
@@ -38,6 +39,10 @@ __all__ = [
     "ChunkSummary",
     "Flashcard",
     "FlashcardSet",
+    "InfoBlock",
+    "InfoFact",
+    "InfoFactSet",
+    "InfographicOutline",
     "MindMapBranch",
     "MindMapNode",
     "MindMapNodeSet",

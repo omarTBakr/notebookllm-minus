@@ -805,6 +805,7 @@ def scene_studio(r: Recorder) -> None:
         "Studio: a data table, one cited fact per cell, downloadable as CSV",
         datatable,
     )
+
     def slide_language() -> None:
         page.locator("#slides-language").wait_for(state="visible", timeout=15_000)
         r.caption("Studio: the slides are written in the language you pick, whatever the sources are in")

@@ -868,3 +868,83 @@ async def test_a_failed_slide_outline_keeps_the_bullets(notebook, fake_db):
     assert len(artifact.items) == 4
     assert not any("slide" in item for item in artifact.items)
     assert not any("source_summary" in item for item in artifact.items)
+
+
+# --- infographics ----------------------------------------------------------------------
+
+
+class InfographicClient(FakeClient):
+    """FakeClient, plus the poster calls: facts per batch, then one outline."""
+
+    def __init__(self, **kwargs):
+        super().__init__(items_per_call=6, **kwargs)
+        self.outline_calls = 0
+
+    async def generate_text(self, prompt, max_tokens=None, temperature=None, **_):
+        if "Lay them out as one infographic poster" in prompt:
+            self.outline_calls += 1
+            numbers = [int(line.split(".")[0]) for line in prompt.splitlines() if line[:1].isdigit()]
+            stats = [n for n in numbers if n % 2][:3]
+            return json.dumps(
+                {
+                    "title": "Shares across the notebook",
+                    "subtitle": "What the documents cover",
+                    "takeaway": "Shares differ by chunk",
+                    "blocks": [
+                        {
+                            "type": "chart",
+                            "heading": "Shares",
+                            "members": stats,
+                            "left_label": "",
+                            "right_label": "",
+                            "left_members": [],
+                        },
+                        {
+                            "type": "steps",
+                            "heading": "Steps",
+                            "members": [n for n in numbers if not n % 2][:3],
+                            "left_label": "",
+                            "right_label": "",
+                            "left_members": [],
+                        },
+                    ],
+                }
+            )
+
+        if "infographic" in prompt and "### Summary" in prompt:
+            self.generate_calls += 1
+            orders = [int(line.split()[-1]) for line in prompt.splitlines() if line.startswith("### Summary")]
+            return json.dumps(
+                {
+                    "facts": [
+                        {
+                            "text": f"Share of part {order} is {order}%",
+                            "kind": "stat",
+                            "value": f"{order}%",
+                            "label": "share",
+                            "date": "",
+                            "chunk_order": order,
+                        }
+                        for order in orders[: self.items_per_call]
+                    ]
+                }
+            )
+
+        return await super().generate_text(prompt, max_tokens=max_tokens, temperature=temperature)
+
+
+async def test_an_infographic_lays_its_facts_out_in_blocks(notebook, fake_db):
+    client = await notebook(chunk_count=13, client=InfographicClient())
+
+    await studio._run_generation("c1", ArtifactKind.INFOGRAPHIC.value)
+
+    artifact = await fake_db.artifacts().find_artifact("c1", "infographic")
+
+    assert artifact.status == ArtifactStatus.COMPLETE.value
+    assert client.outline_calls == 1, "a clean outline is not sent back"
+    first = artifact.items[0]
+    assert first["info_title"] == "Shares across the notebook"
+    assert [b["type"] for b in first["info_blocks"]][:2] == ["chart", "steps"]
+    chart = [item for item in artifact.items if item["block_type"] == "chart"]
+    assert len(chart) == 3 and all(item["unit"] == "percent" for item in chart)
+    assert all(item["asset_id"] == "a1" for item in artifact.items)

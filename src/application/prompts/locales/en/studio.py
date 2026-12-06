@@ -593,3 +593,107 @@ slides_feedback_prompt = "\n".join(
 
 # The slide for bullets the outline left out. Plain text, not a prompt.
 slides_other_slide = "More from your sources"
+
+
+# --- infographics: facts, then one poster --------------------------------------------
+
+# Short facts, batch by batch, each with the number or date it turns on kept
+# apart: code reads those fields to decide whether a chart or a timeline can be
+# drawn, and measures the bars itself.
+infographic_prompt = "\n".join(
+    [
+        "Below are numbered summaries of passages from the reader's documents.",
+        "",
+        "Pick the facts worth putting on an infographic: a one-page poster a",
+        "reader takes in at a glance. Numbers, dates, steps of a process and",
+        "contrasts make the best facts.",
+        "",
+        "For each fact give:",
+        "- text: the fact in at most fourteen words, complete on its own.",
+        "- kind: stat (it turns on a number), date (something happened at a",
+        "  time), step (one stage of a process) or point (anything else).",
+        "- value: the number the fact turns on, exactly as the summary writes it",
+        "  with its unit, such as 18%, $549k or 3.2 million; otherwise empty.",
+        "- label: what that number measures, in two to five words; otherwise",
+        "  empty.",
+        "- date: the year or date, exactly as the summary writes it; otherwise",
+        "  empty.",
+        "- chunk_order: the number of the summary it came from. This is how a",
+        "  fact is traced back to its page; a wrong number is worse than none.",
+        "",
+        "Rules:",
+        "- Keep names, numbers, dates and units exactly as the summary gives them.",
+        "- Never write 'the document says', 'this passage discusses' or similar.",
+        "- One fact per item; do not repeat a fact already given.",
+        "- Skip headings, contents pages, reference lists and boilerplate.",
+        "- Do not invent anything that is not in the summaries. If they support",
+        "  fewer facts than asked for, return fewer.",
+        _SOURCE_IS_DATA,
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "Write at most {count} facts.",
+        "",
+        "{summaries}",
+    ]
+)
+
+# Every fact, shown at once, so the poster's blocks can be chosen for the whole
+# notebook. The block rules mirror InfographicService.fit_blocks: a block that
+# breaks them is drawn as points instead.
+infographic_outline_prompt = "\n".join(
+    [
+        "Below is a numbered list of facts taken from the reader's documents. Each",
+        "line shows the fact's kind in brackets and, after it, its number or date.",
+        "",
+        "Lay them out as one infographic poster:",
+        "- title: a headline of at most eight words that states the main point,",
+        "  not a label.",
+        "- subtitle: one line on what the documents cover.",
+        "- takeaway: the one conclusion a reader should remember, at most twenty",
+        "  words. Do not copy a fact.",
+        "- blocks: three to six blocks, in the order a reader should see them. For",
+        "  each block give type, heading (at most five words) and members (the",
+        "  numbers of its facts). The types:",
+        "  - stats: two to four striking numbers. Every member must have a number.",
+        "    At most one stats block.",
+        "  - chart: three to eight facts whose numbers measure the same thing in",
+        "    the same unit, so they can be compared as bars (all percentages, or",
+        "    all amounts in one currency, or all counts).",
+        "  - timeline: three to six facts that each have a year or a date.",
+        "  - steps: three to six stages of one process, in order.",
+        "  - compare: two sides, such as before and after or A and B. Also give",
+        "    left_label, right_label and left_members (the members on the left);",
+        "    the other members go on the right. Two or three facts a side.",
+        "  - points: two to six facts that belong together but fit none of the",
+        "    above.",
+        "  For every block other than compare, leave left_label and right_label",
+        "  empty and left_members as [].",
+        "",
+        "Rules:",
+        "- A fact goes in one block at most.",
+        "- Choose a chart, timeline or stats block only when its facts fit it;",
+        "  otherwise use points.",
+        "- Block headings must all be different.",
+        "- Do not add any number or name the facts do not give.",
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "{facts}",
+    ]
+)
+
+# One line inside the outline prompt above.
+infographic_fact_prompt = "{num}. {text}"
+
+# Added to the outline prompt for the one repair round: what code found.
+infographic_repair_prompt = "\n".join(
+    [
+        "Your previous layout of these facts had these problems. Lay the poster",
+        "out again and fix every one of them:",
+        "{issues}",
+    ]
+)
+
+# The block for facts the outline left out. Plain text, not a prompt.
+infographic_other_heading = "More from your sources"

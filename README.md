@@ -15,7 +15,7 @@
 **▶ [Watch the walkthrough](demo/walkthrough.gif)** ([full-quality video](demo/walkthrough.mp4)) — a spoken
 conversation with a notebook, cited answers that open the exact page, row, slide or moment, answers grounded in the
 web, pictures and video as sources, the guardrails switch, the observability dashboards inside the app, and Studio's
-mind map, briefing report, data table, slide deck, flashcards and quiz. ([Jump to the demo](#demo))
+mind map, briefing report, data table, slide deck, infographic, flashcards and quiz. ([Jump to the demo](#demo))
 
 Add documents or links (PDF, Word, PowerPoint, epub, spreadsheets, pictures, articles, YouTube videos, public
 Google Sheets), ask questions by typing or by talking, and get answers grounded in *those* sources — and, if you
@@ -75,7 +75,7 @@ flowchart TD
     web["Optionally ground it in the web<br/>(SearXNG or Tavily), cited as links"]
     spoken["Spoken back a sentence at a time,<br/>when asked aloud"]
     studio["Generate a Studio set"]
-    cards["Mind map, briefing report, data table,<br/>slide deck, flashcards or a quiz, from the same chunks"]
+    cards["Mind map, briefing report, data table,<br/>slide deck, infographic, flashcards or a quiz, from the same chunks"]
     memory["Type /memory I prefer short answers"]
     remember["Folded into every answer after"]
 
@@ -127,7 +127,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Reranking | A multilingual cross-encoder keeps the best passages; without it (or if it fails), passages keep their vector order and pictures follow | [09](docs/features/09_reranking.md) |
 | Guardrails | A guard model checks the question and the streamed answer, micro-batched on Celery; one switch in chat settings turns them on or off for everyone | [10](docs/features/10_guardrails.md) |
 | Memory | `/memory …` stores a fact about the user, folded into every later answer | [11](docs/features/11_memory.md) |
-| Studio | Mind map, flashcards, quiz, briefing report, data table and designed slide decks (in English or Arabic, whatever the sources are in; themes, layouts, figures from the sources; judged against a blueprint and edited before you see them; presentable full screen and downloadable as a matching `.pptx`) from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
+| Studio | Mind map, flashcards, quiz, briefing report, data table and designed slide decks (in English or Arabic, whatever the sources are in; themes, layouts, figures from the sources; judged against a blueprint and edited before you see them; presentable full screen and downloadable as a matching `.pptx`), and an infographic poster (stats, charts measured from the sources' numbers, timelines, steps and comparisons, downloadable as `.png` or `.svg`) from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
 | Observability | Langfuse traces, Prometheus, Grafana, Flower, structured logs; all opened inside the app from one Visualization button | [13](docs/features/13_observability.md) |
 | Pictures as sources | Figures and uploaded pictures are captioned, embedded and cited; figures travel with their text | [14](docs/features/14_multimodal_retrieval.md) |
 | Deployment | Docker Compose; `main` deploys when the suite is green | [15](docs/features/15_deployment.md) |
@@ -136,7 +136,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Web-search grounding | Web search as a tool: on Auto the model searches when a question needs it (Off / Auto / Always), shows "Searching the web…" while it does, and cites the pages (self-hosted SearXNG or Tavily) as links | [18](docs/features/18_web_search_grounding.md) |
 | Voice conversation | Talk to a notebook in Arabic or English and hear the answer while it is written; barge-in, a model and voice picker, all local (Whisper with an Arabic-dialect model, tiny-voca, Piper, Kokoro) | [19](docs/features/19_voice_conversation.md) |
 
-**Not yet:** private Google Sheets, and the video and infographic tiles in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
+**Not yet:** private Google Sheets, and the video tile in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
 
 ## Configuration
 

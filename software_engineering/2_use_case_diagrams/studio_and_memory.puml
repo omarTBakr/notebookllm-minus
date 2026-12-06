@@ -16,7 +16,8 @@ rectangle "Studio" {
   usecase "Generate a data table" as UC_table
   usecase "Generate a slide deck\nin the language I pick\n(layouts, figures; critiqued against\na blueprint, edited up to 3 rounds)" as UC_slides
   usecase "Present / theme a slide deck" as UC_present
-  usecase "Export (Markdown / CSV / PPTX)" as UC_export
+  usecase "Generate an infographic\nin the language I pick\n(blocks fitted by code,\none repair round)" as UC_info
+  usecase "Export (Markdown / CSV / PPTX / PNG / SVG)" as UC_export
   usecase "Return the generation\nalready in progress" as UC_idem
   usecase "Open the result" as UC_open
 }
@@ -32,10 +33,12 @@ reader --> UC_map
 reader --> UC_report
 reader --> UC_table
 reader --> UC_slides
+reader --> UC_info
 UC_export .> UC_report : <<extend>>
 UC_export .> UC_table : <<extend>>
 UC_export .> UC_slides : <<extend>>
 UC_present .> UC_slides : <<extend>>
+UC_export .> UC_info : <<extend>>
 reader --> UC_open
 reader --> UC_store
 reader --> UC_list
@@ -49,6 +52,7 @@ UC_map --> studio
 UC_report --> studio
 UC_table --> studio
 UC_slides --> studio
+UC_info --> studio
 studio --> llm
 
 UC_store --> memw

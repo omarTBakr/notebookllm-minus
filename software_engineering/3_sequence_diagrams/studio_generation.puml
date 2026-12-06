@@ -1,6 +1,6 @@
 @startuml
 !include ../_style.iuml
-title Studio — quiz / flashcards / mind map / report / data table / slide deck
+title Studio — quiz / flashcards / mind map / report / data table / slide deck / infographic
 autonumber "<b>0"
 
 participant "Browser" as ui
@@ -9,11 +9,11 @@ participant "StudioService" as studio
 database "DB" as db
 queue "studio queue" as q
 participant "generate_artifact_task\n(soft_time_limit =\nSTUDIO_TASK_SOFT_TIME_LIMIT)" as task
-participant "Quiz / Flashcard / MindMap /\nReport / DataTable /\nSlideDeck Service" as gen
+participant "Quiz / Flashcard / MindMap /\nReport / DataTable /\nSlideDeck / Infographic Service" as gen
 participant "generate_structured" as sg
 participant "chat client\n(num_ctx = STUDIO_NUM_CTX)" as llm
 
-ui -> route : POST /chats/{id}/studio/{kind}\n(slide deck: ?language= the user picked)
+ui -> route : POST /chats/{id}/studio/{kind}\n(slide deck, infographic: ?language= the user picked)
 route -> studio : start(chat, kind, language)
 studio -> db : one already GENERATING? → return it
 studio -> db : Artifact(status=GENERATING)
@@ -33,7 +33,7 @@ loop each batch of chunks
     task -> db : save the chunk summaries
   end
   task -> gen : generate(client, parser, summarised chunks)
-  gen -> sg : prompt + schema (QuizSet / FlashcardSet / MindMapNodeSet /\nReportPointSet / TableFactSet / SlidePointSet),\nitems_per_batch (3; table 8; slides 4),\nmax_tokens=STUDIO_MAX_TOKENS, attempt_timeout=BATCH_ATTEMPT_TIMEOUT
+  gen -> sg : prompt + schema (QuizSet / FlashcardSet / MindMapNodeSet /\nReportPointSet / TableFactSet / SlidePointSet / InfoFactSet),\nitems_per_batch (3; table 8; slides 4; infographic 6),\nmax_tokens=STUDIO_MAX_TOKENS, attempt_timeout=BATCH_ATTEMPT_TIMEOUT
   loop until valid or retries spent
     sg -> llm : generate_text(json_schema when supported)
     llm --> sg : JSON
@@ -63,6 +63,16 @@ opt slide deck: outline, then critique (≤ STUDIO_SLIDES_REVIEW_ROUNDS)
   end
   gen -> gen : arrange → items per slide (layout capacity, spills to "Title (2)"),\nslide_info on each slide's first item, deck fields on the first
 end
+opt infographic: outline, checks, one repair
+  gen -> sg : InfographicOutline (facts with kind, value, date):\ntitle, subtitle, takeaway, blocks naming their facts
+  gen -> gen : fit_blocks: stats need numbers, a chart 3+ numbers in one unit\n(bars measured by code), a timeline 3+ years (sorted),\nsteps 3+, compare 2 a side; else points
+  gen -> gen : check_poster (text_checks): language, numbers no fact gives,\nlengths, refused blocks, facts in no block
+  opt problems found
+    gen -> sg : InfographicOutline again, with the problems (once)
+    gen -> gen : keep the outline with fewer problems
+  end
+  gen -> gen : settle (a bad title gives way to a heading; a bad\nsubtitle or takeaway is dropped); arrange → block, block_type,\nnumber/unit, side; info_* header on the first item
+end
 task -> db : status COMPLETE
 alt soft limit reached or the run failed
   task -> db : status FAILED (items so far kept, reason set)
@@ -77,5 +87,9 @@ opt finished slide deck
   ui -> route : GET /chats/{id}/studio/slide_deck/pptx?theme=
   route -> route : figures cut from their documents (chunk_image);\nbuild_pptx from the same design (background art, layouts,\nnotes + sources, mirrored for Arabic)
   route --> ui : .pptx file
+end
+opt finished infographic
+  ui -> route : GET /chats/{id}/studio/slide_deck/themes (the same themes)
+  ui -> ui : posterSvg → inline SVG; .svg download with the fonts embedded;\n.png painted from that SVG on a canvas
 end
 @enduml

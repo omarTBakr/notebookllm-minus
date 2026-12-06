@@ -27,6 +27,7 @@ from application.services import (
     SUMMARY_BATCH,
     DataTableService,
     FlashcardService,
+    InfographicService,
     MindMapService,
     QuizService,
     ReportService,
@@ -68,6 +69,7 @@ _CONTROLLERS = {
     ArtifactKind.REPORT: ReportService,
     ArtifactKind.DATA_TABLE: DataTableService,
     ArtifactKind.SLIDE_DECK: SlideDeckService,
+    ArtifactKind.INFOGRAPHIC: InfographicService,
 }
 
 
