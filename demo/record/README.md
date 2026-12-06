@@ -35,7 +35,7 @@ web" pill (held on screen, see `ask(hold=...)`), an answer citing web pages · *
 attached) and a video moment · **Guardrails**: the switch, then a refusal · **Observability**:
 Visualization, with each Grafana dashboard (FastAPI, RabbitMQ, PostgreSQL, host), Langfuse traces,
 Flower tasks and RabbitMQ queues · **Agentic research** · **Memory and models** · **Studio** (mind
-map, briefing report, data table, slide deck in three themes, flashcards, quiz) · **Theme and Arabic interface**.
+map, briefing report, data table, slide deck: its language picked, then three themes, flashcards, quiz) · **Theme and Arabic interface**.
 
 Langfuse and RabbitMQ have sign-in pages of their own. Before the scenes, the recorder signs in to
 both in a second, unrecorded page of the same browser, with `LANGFUSE_INIT_USER_*` and
