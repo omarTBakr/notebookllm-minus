@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import quote_plus
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from shared.enums import (
@@ -249,6 +249,11 @@ class Settings(BaseSettings):
     # measured call used: a cap for a runaway, not a budget an answer needs.
     # BATCH_ATTEMPT_TIMEOUT in ArtifactService still bounds each attempt.
     STUDIO_MAX_TOKENS: int = 12288
+    # Critique rounds a slide deck gets. Each round is one call: a critic scores
+    # the deck and proposes edits (retitle, rewrite, move, drop...), which code
+    # checks and applies. It stops early at a good score or when no edit is
+    # usable. The outline is made once. 0 skips the critique.
+    STUDIO_SLIDES_REVIEW_ROUNDS: int = Field(default=3, ge=0, le=5)
     # Output cap for one correction, which has to cover
     # POSTPROCESS_PAGES_PER_CALL whole pages: a correct answer reproduces every
     # page it was given, in full. Ten dense pages is ~6.5k tokens of output

@@ -58,6 +58,7 @@ import { bindFlashcards, repaintFlashcards } from "./flashcards.js";
 import { bindMindMap, repaintMindMap } from "./mindmap.js";
 import { bindQuiz, repaintQuiz } from "./quiz.js";
 import { bindReport, repaintReport } from "./report.js";
+import { bindSlides, repaintSlides } from "./slides.js";
 import { bindDataTable, repaintDataTable } from "./datatable.js";
 import { bindTheme } from "./theme.js";
 import {
@@ -116,6 +117,7 @@ async function openNotebook(chatId) {
   repaintQuiz();
   repaintMindMap();
   repaintReport();
+  repaintSlides();
   repaintDataTable();
 
   $("question").disabled = false;
@@ -331,6 +333,7 @@ async function main() {
   bindQuiz();
   bindMindMap();
   bindReport();
+  bindSlides();
   bindDataTable();
   bindAutoCopy();
   bindTranscript();

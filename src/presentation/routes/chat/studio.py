@@ -13,11 +13,19 @@ with it.
 """
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
+from application.services.studio.slide_deck_pptx import (
+    LABELS,
+    build_pptx,
+    deck_shape,
+    file_name,
+    is_rtl,
+)
+from application.services.studio.slide_theme import design, get_theme
 from presentation import dependencies as deps
-from shared.enums import ArtifactKind
-from shared.exceptions import InvalidInputError
+from shared.enums import ArtifactKind, ArtifactStatus
+from shared.exceptions import InvalidInputError, NotFoundError
 
 studio_router = APIRouter()
 
@@ -113,6 +121,64 @@ async def read_artifact(chat_id: str, kind: str, http_request: Request):
             "task_id": artifact.source_task_id,
             "error": artifact.error,
         },
+    )
+
+
+PPTX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
+#: Longest side of a figure put into a .pptx, in pixels.
+FIGURE_SIDE_PX = 1024
+
+
+@studio_router.get("/chats/{chat_id}/studio/slide_deck/themes")
+async def slide_deck_themes(chat_id: str):
+    """How slides look: the themes, their colours and background art, and where
+    every box sits. The viewer draws from this so it matches the .pptx, which
+    is drawn from the same definition (slide_theme.py)."""
+    return JSONResponse(status_code=200, content=design(), headers={"Cache-Control": "private, max-age=3600"})
+
+
+@studio_router.get("/chats/{chat_id}/studio/slide_deck/pptx")
+async def download_slide_deck(chat_id: str, http_request: Request, theme: str = ""):
+    """The finished slide deck as a PowerPoint file, in *theme* (default when
+    the name is not a theme).
+
+    Built on request from the stored items rather than stored itself: the
+    items are the deck, and a second copy could disagree with them. 409 while
+    the deck is still generating or has failed -- a half-arranged file would
+    be mistaken for the finished one -- and 404 when there is none.
+    """
+    artifact = await deps.studio(http_request).find(chat_id, ArtifactKind.SLIDE_DECK)
+
+    if artifact is None or not artifact.items:
+        return JSONResponse(status_code=404, content={"detail": "This notebook has no slide deck yet."})
+
+    if artifact.status != ArtifactStatus.COMPLETE:
+        return JSONResponse(status_code=409, content={"detail": "The slide deck is not finished yet."})
+
+    asset_names = await deps.studio(http_request).asset_names({i.get("asset_id") for i in artifact.items})
+    labels = LABELS[is_rtl(artifact.items)]
+    deck = deck_shape(artifact.items, default_title=labels["title"], other=labels["other"])
+
+    # The figures, cut from their documents as a citation thumbnail is. One
+    # that is gone (its document deleted since) leaves an empty frame.
+    figures = {}
+    for slide in deck.slides:
+        figure = slide.figure or {}
+        key = (figure.get("asset_id"), figure.get("chunk_order"))
+        if None in key or key in figures:
+            continue
+        try:
+            _, data, _ = await deps.sources(http_request).chunk_image(chat_id, key[0], key[1], FIGURE_SIDE_PX)
+            figures[key] = data
+        except NotFoundError:
+            continue
+
+    return Response(
+        content=build_pptx(artifact.items, asset_names, get_theme(theme).id, figures),
+        media_type=PPTX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{file_name(deck.title)}"'},
     )
 
 

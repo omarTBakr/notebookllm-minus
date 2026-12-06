@@ -46,6 +46,7 @@ from .studio import (
     MindMapService,
     QuizService,
     ReportService,
+    SlideDeckService,
     StudioService,
     summarise_chunks,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "OpenRouterModelService",
     "ProcessService",
     "ReportService",
+    "SlideDeckService",
     "SUMMARY_BATCH",
     "TextCorrectionService",
     "QuizService",

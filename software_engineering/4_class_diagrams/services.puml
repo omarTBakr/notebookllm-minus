@@ -110,6 +110,7 @@ class OpenRouterModelService
 class StudioService {
   +start(chat_id, kind): StartedGeneration
   +find(chat_id, kind)
+  +asset_names(asset_ids)
 }
 class ArtifactService {
   +generate(client, parser, batch)
@@ -129,6 +130,22 @@ class DataTableService {
   +items_per_batch = 8
   +finalize(): pivot(items, names, TableColumns)
 }
+class SlideDeckService {
+  +items_per_batch = 4
+  +finalize(): outline (check_outline) → Draft → consolidate,\n  pick_figures,\n  fit_layouts → SlideCritique + apply_edits ≤ ROUNDS → arrange
+}
+class "slide_deck_pptx" as Pptx <<module>> {
+  +deck_shape(items): Deck
+  +build_pptx(items, asset_names, theme, figures): bytes
+}
+class "slide_theme" as SlideTheme <<module>> {
+  +THEMES (midnight, paper, ocean)
+  +GEOMETRY, FONT_PT, CAPACITY, LABELS
+  +design(): served to the viewer
+}
+SlideDeckService ..> Pptx : same item shape
+SlideDeckService ..> SlideTheme : layout capacity
+Pptx ..> SlideTheme : draws from
 class "generate_structured" as SG <<module>>
 
 class VoiceSession {
@@ -183,6 +200,7 @@ ArtifactService <|-- FlashcardService
 ArtifactService <|-- MindMapService
 ArtifactService <|-- ReportService
 ArtifactService <|-- DataTableService
+ArtifactService <|-- SlideDeckService
 
 ChatService --> QueryPlanner
 ChatService --> AnswerLanguage : names the answer's language

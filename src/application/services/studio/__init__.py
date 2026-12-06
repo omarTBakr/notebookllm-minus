@@ -16,6 +16,7 @@ from .FlashcardService import FlashcardService
 from .MindMapService import MindMapService
 from .QuizService import QuizService
 from .ReportService import ReportService
+from .SlideDeckService import SlideDeckService
 from .StudioService import StartedGeneration, StudioService
 from .SummaryService import SUMMARY_BATCH, summarise_chunks
 
@@ -27,6 +28,7 @@ __all__ = [
     "MindMapService",
     "QuizService",
     "ReportService",
+    "SlideDeckService",
     "StartedGeneration",
     "StudioService",
     "SUMMARY_BATCH",

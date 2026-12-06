@@ -219,9 +219,82 @@ async def test_an_unknown_kind_is_refused_on_read_too(client, seed):
     assert response.status_code == 400
 
 
-@pytest.mark.parametrize("kind", ["report", "data_table"])
+@pytest.mark.parametrize("kind", ["report", "data_table", "slide_deck"])
 async def test_reports_and_data_tables_can_be_started(client, indexed, queued, kind):
     response = await client.post(f"/chat/chats/c1/studio/{kind}")
 
     assert response.status_code in (200, 202), response.text
     assert queued
+
+
+# --- the slide deck as a PowerPoint file ------------------------------------------------
+
+DECK = [
+    {
+        "bullet": "One",
+        "chunk_order": 0,
+        "asset_id": "a1",
+        "slide": "Intro",
+        "deck_title": "My deck",
+        "deck_subtitle": "",
+        "deck_takeaways": ["Remember this"],
+    },
+    {"bullet": "Two", "chunk_order": 1, "asset_id": "a1", "slide": "Intro"},
+]
+
+
+async def test_a_finished_slide_deck_downloads_as_pptx(client, seed, fake_db):
+    await fake_db.artifacts().create_artifact(
+        Artifact(
+            artifact_id="d1", chat_id="c1", kind=ArtifactKind.SLIDE_DECK, status=ArtifactStatus.COMPLETE, items=DECK
+        )
+    )
+
+    response = await client.get("/chat/chats/c1/studio/slide_deck/pptx")
+
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.presentationml")
+    assert 'filename="My_deck.pptx"' in response.headers["content-disposition"]
+    assert response.content[:2] == b"PK"
+
+
+@pytest.mark.parametrize("theme", ["paper", "no-such-theme"])
+async def test_the_pptx_comes_in_the_chosen_theme_or_the_default(client, seed, fake_db, theme):
+    await fake_db.artifacts().create_artifact(
+        Artifact(
+            artifact_id="d3", chat_id="c1", kind=ArtifactKind.SLIDE_DECK, status=ArtifactStatus.COMPLETE, items=DECK
+        )
+    )
+
+    response = await client.get(f"/chat/chats/c1/studio/slide_deck/pptx?theme={theme}")
+
+    assert response.status_code == 200, response.text
+    assert response.content[:2] == b"PK"
+
+
+async def test_the_slide_design_is_served_for_the_viewer(client, seed):
+    response = await client.get("/chat/chats/c1/studio/slide_deck/themes")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["default"] in {theme["id"] for theme in body["themes"]}
+    assert set(body["geometry"]) >= {"cover", "header", "bullets", "image", "stat", "compare", "quote"}
+    assert body["themes"][0]["art"]["cover"].startswith("/static/img/slides/")
+
+
+async def test_a_deck_still_generating_is_not_downloadable(client, seed, fake_db):
+    await fake_db.artifacts().create_artifact(
+        Artifact(
+            artifact_id="d2", chat_id="c1", kind=ArtifactKind.SLIDE_DECK, status=ArtifactStatus.GENERATING, items=DECK
+        )
+    )
+
+    response = await client.get("/chat/chats/c1/studio/slide_deck/pptx")
+
+    assert response.status_code == 409
+
+
+async def test_no_deck_is_a_404(client, seed):
+    response = await client.get("/chat/chats/c1/studio/slide_deck/pptx")
+
+    assert response.status_code == 404

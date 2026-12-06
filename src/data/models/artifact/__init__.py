@@ -22,6 +22,15 @@ from .mindmap import MindMapBranch, MindMapNode, MindMapNodeSet, MindMapOutline
 from .quiz import QuizQuestion, QuizSet
 from .record import Artifact
 from .report import ReportOutline, ReportPoint, ReportPointSet, ReportSection
+from .slides import (
+    CritiqueScores,
+    SlideCritique,
+    SlideEdit,
+    SlideOutline,
+    SlidePoint,
+    SlidePointSet,
+    SlideTopic,
+)
 from .summary import ChunkSummary, SummarySet
 
 __all__ = [
@@ -39,6 +48,13 @@ __all__ = [
     "ReportPoint",
     "ReportPointSet",
     "ReportSection",
+    "SlideOutline",
+    "SlidePoint",
+    "SlidePointSet",
+    "SlideCritique",
+    "SlideEdit",
+    "CritiqueScores",
+    "SlideTopic",
     "SummarySet",
     "TableColumn",
     "TableColumns",

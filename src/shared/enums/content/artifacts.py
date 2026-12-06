@@ -25,6 +25,7 @@ class ArtifactKind(StrEnum):
     MIND_MAP = "mindmap"
     REPORT = "report"
     DATA_TABLE = "data_table"
+    SLIDE_DECK = "slide_deck"
 
 
 class ArtifactStatus(StrEnum):
