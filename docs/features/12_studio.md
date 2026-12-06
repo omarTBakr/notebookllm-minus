@@ -45,6 +45,13 @@ bullet carries the chunk it came from, and opens that page, passage or video mom
     does not run it as a formula.
 - **Slide decks** (`SlideDeckService`). Designed slides: a cover, an agenda for decks of four
   or more topics, one slide per topic in a layout, then takeaway cards.
+  - **The language is asked for.** Before each new deck (and on Generate again) the panel asks
+    "Which language should the slides be in?" — English or العربية, the last choice
+    highlighted. The choice goes to `POST …/studio/slide_deck?language=ar` and the worker writes
+    the bullets, outline and critique with that locale's prompts, whatever language the sources
+    or their summaries are in. The chunk summaries themselves stay in the notebook's language:
+    they are cached on the chunks and shared by every tile. The first item records
+    `deck_language`.
   - Each batch yields short bullets (at most ~12 words, one fact each, keeping the source's
     numbers and names), each citing its chunk, so the deck fills while it is read. Until it is
     arranged, the panel shows them five to a slide.
@@ -59,23 +66,54 @@ bullet carries the chunk it came from, and opens that page, passage or video mom
     summary is the caption), a bullet citing text brings the figure the text was linked to at
     ingest. At most 4 per deck, none twice. Needs `MULTIMODAL_ENABLED`; without it there are
     no image slides.
-  - **Critique**, up to `STUDIO_SLIDES_REVIEW_ROUNDS` (3) rounds. A critic call reads the deck,
-    each bullet beside the summary of its source, scores it 1–5 on a rubric (headlines, focus,
-    concise, fidelity, flow, takeaways) and returns up to 8 **edits**: `retitle`, `set_kicker`,
-    `rewrite_bullet`, `move_bullet`, `drop_bullet`, `merge_into`, `set_layout`,
-    `rewrite_takeaway`. Code applies the edits that pass their checks: real slide and bullet
-    numbers, length limits, a rewrite may not add a number or name its bullet and source do not
-    have, at most a quarter of the bullets dropped, a layout only where it fits, and an edit
-    that changes nothing does not count. The loop stops when the average score is 4 or more,
-    when no edit applies, or when the edits repeat. The outline is never redone for a critique:
-    each round starts from the deck the last one left, which is what lets it converge. Only a
-    structural fault code can see (too many slides, one-bullet slides, too few takeaways,
-    bullets on no slide) sends the outline back, once. gemma4 does not always fix it, so code
-    then repairs what is left by source document: a one-bullet slide joins the slide with the
-    most bullets from the same document that has room, and so does a bullet on no slide. On the
-    demo notebook the second outline still had eight one-bullet slides and 13 of 38 bullets on
-    no slide. A critic call that fails keeps the deck.
-    The log lists each round's scores and every applied and rejected edit.
+  - **Critique against a blueprint**, up to `STUDIO_SLIDES_REVIEW_ROUNDS` (3) rounds. The
+    blueprint is a list of numbered rules of a good deck (`BLUEPRINT` in the service, spelled
+    out in each locale's `slides_review_prompt`):
+
+    | Rule | Area | Asks |
+    | --- | --- | --- |
+    | D1 | flow | an overview first, details by theme, implications last |
+    | D2 | focus | no two slides make the same point |
+    | D3 | takeaways | 3–5 takeaways, conclusions, never a copy of one bullet |
+    | S1 | headlines | the title is a claim stating the point, at most 8 words |
+    | S2 | headlines | the kicker adds context, never repeats the title |
+    | S3 | focus | one idea per slide |
+    | S4 | focus | 2–5 bullets per slide |
+    | S5 | focus | the layout fits the content |
+    | B1 | concise | one fact, at most 12 words |
+    | B2 | concise | bullets on a slide are parallel |
+    | B3 | concise | no bullet repeats another |
+    | B4 | fidelity | every number and name is supported by the source |
+    | B5 | concise | no filler ("the document says") |
+    | L1 | language | every text is in the deck's language |
+
+    Code measures what it can (`blueprint_check`): wrong language (counted in words; a
+    capitalised Latin word is a name, so "تأسست Northwind عام 1998" is Arabic), titles over 10
+    words, a kicker repeating its title, one-bullet slides, two slides or two bullets saying
+    the same thing (shared words, and the same numbers), bullets over 16 words, filler, the
+    takeaway count and takeaways copying a bullet. The critic is given those as certain, plus
+    what happened to its last round's edits (applied, or rejected and why, so it does not send
+    them again). It returns **findings** (rule, slide, problem), a 1–5 **score** per area, and up
+    to 8 **edits**, each naming the rule it fixes: `retitle`, `set_kicker`, `rewrite_bullet`,
+    `move_bullet`, `drop_bullet`, `merge_into`, `set_layout`, `rewrite_takeaway`. Every edit
+    field is required (gemma4 leaves out a field that has a default). Bullets are numbered 1…N
+    down the deck, as the critic reads them, and mapped back by code.
+  - Code applies the edits that pass their checks: real slide and bullet numbers, length
+    limits, the deck's language, a rewrite may not add a number or name its bullet and source
+    do not have (numbers are compared by value: "$549k", "549,000" and "٥٤٩ ألف" are one
+    number), at most a quarter of the bullets dropped, no merge or move that puts more than 5
+    bullets on a slide, a layout only where it fits, and an edit that changes nothing does not
+    count. A new headline loses its full stop. The loop stops when the average score is 4 or
+    more **and** nothing measured is left, when no edit applies, or when the edits repeat.
+  - The outline is never redone for a critique: each round starts from the deck the last one
+    left, which is what lets it converge. Only a structural fault code can see (too many
+    slides, one-bullet slides, too few takeaways, bullets on no slide) sends the outline back,
+    once. gemma4 does not always fix it, so code then repairs what is left by source document:
+    a one-bullet slide joins the slide with the most bullets from the same document that has
+    room, and so does a bullet on no slide. On the demo notebook the second outline still had
+    eight one-bullet slides and 13 of 38 bullets on no slide. A critic call that fails keeps
+    the deck. The log lists each round's scores, the measured problems before and after, the
+    rules the critic found broken, and every applied and rejected edit with its rule.
   - The first version reviewed with free-text issues and remade the outline each round; on
     gemma4 it almost never approved, because each new outline changed something else.
   - **How it looks** is defined once, in `slide_theme.py`: three themes (Midnight, Paper, Ocean)
@@ -102,7 +140,7 @@ bullet carries the chunk it came from, and opens that page, passage or video mom
 
 | Method | Path | |
 | --- | --- | --- |
-| `POST` | `/chat/chats/{chat_id}/studio/{kind}` | generate `mindmap`, `flashcards`, `quiz`, `report`, `data_table` or `slide_deck` (`202`, or `200` with the run already going) |
+| `POST` | `/chat/chats/{chat_id}/studio/{kind}` | generate `mindmap`, `flashcards`, `quiz`, `report`, `data_table` or `slide_deck` (`202`, or `200` with the run already going). `?language=en\|ar` writes it in that language instead of the notebook's (`400` for another) |
 | `GET` | `/chat/chats/{chat_id}/studio/{kind}` | the latest set, with progress and, when it failed, the reason |
 | `GET` | `/chat/chats/{chat_id}/studio/slide_deck/pptx?theme=` | the finished deck as `.pptx` in a theme (`midnight`, `paper`, `ocean`; another name gives the default). `404` with no deck, `409` while it is generating or failed |
 | `GET` | `/chat/chats/{chat_id}/studio/slide_deck/themes` | the slide design the viewer draws from: themes, background art, box geometry, type sizes, labels |
@@ -150,11 +188,15 @@ its thinking on.
   scores most decks about 3.3 and keeps proposing headline rewrites, so a deck usually takes
   two or three rounds.
 - Figures need multimodal ingest; a linked figure has no caption.
-- A deck is written in the language of the chunk summaries. Those of the Arabic test document
-  came out in English, so its deck did too; the right-to-left layout is covered by tests but
-  was not seen live on a real Arabic notebook.
-- The rewrite guard compares digits: a rewrite turning "thirty to fifty" into "30-50" is
-  rejected as a new number, and so is "$549k" for a source saying "549,000".
+- The chunk summaries of a notebook are written once, in its language, and shared by every
+  tile; a deck in another language is translated from them, so it can only say what an
+  English summary of an Arabic page kept.
+- The rewrite guard compares numbers, not words: a rewrite turning "thirty to fifty" into
+  "30-50" is rejected as a new number.
+- On gemma4 the critic finds many rules broken and scores most decks 2.7–3.4, so a deck
+  usually runs all three rounds. It sometimes aims an edit one bullet off on the first slide;
+  the number and name guard rejects such a rewrite. It notices topics mixed on one slide (S3)
+  but rarely fixes them, and a notebook of six or seven bullets can keep a one-bullet slide.
 - A bullet the repair moves keeps its new slide's title, which may not mention it; a document
   with only one bullet still gets a slide of its own.
 - A deck whose run stopped before the final pass keeps each bullet's source summary on its item.

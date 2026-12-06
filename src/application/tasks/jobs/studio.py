@@ -106,7 +106,7 @@ async def _finalize(controller, client, parser, artifacts, chat_id: str, kind: A
         await artifacts.replace_items(current.artifact_id, replacement)
 
 
-async def _run_generation(chat_id: str, kind: str, task_id: str | None = None) -> dict:
+async def _run_generation(chat_id: str, kind: str, task_id: str | None = None, language: str | None = None) -> dict:
     artifact_kind = ArtifactKind(kind)
 
     async with job_resources(providers=True) as job:
@@ -120,10 +120,14 @@ async def _run_generation(chat_id: str, kind: str, task_id: str | None = None) -
             # A window that holds the thinking as well as the prompt and the
             # answer: see STUDIO_NUM_CTX.
             client = providers.chatting(getattr(chat, "generation_model", None), num_ctx=settings.STUDIO_NUM_CTX)
-            parser = TemplateParser(
+            # Chunk summaries are cached on the chunks and shared by every tile,
+            # so they stay in the notebook's language. What this run writes is in
+            # the language asked for (the slide deck asks), else the notebook's.
+            summary_parser = TemplateParser(
                 lang=getattr(chat, "lang", settings.DEFAULT_LANG),
                 default_lang=settings.DEFAULT_LANG,
             )
+            parser = TemplateParser(lang=language, default_lang=settings.DEFAULT_LANG) if language else summary_parser
 
             # chunks.project_id is the project row's ObjectId, not the chat id --
             # the identifier mismatch this codebase has already been bitten by.
@@ -174,7 +178,7 @@ async def _run_generation(chat_id: str, kind: str, task_id: str | None = None) -
 
                 if pending:
                     await recorder.stage(TaskStage.SUMMARISING.value, seen, total)
-                    fresh = await summarise_chunks(client, parser, pending)
+                    fresh = await summarise_chunks(client, summary_parser, pending)
                     await chunk_model.set_chunk_summaries(fresh)
                     summarised_calls += 1
 
@@ -271,11 +275,11 @@ async def _run_generation(chat_id: str, kind: str, task_id: str | None = None) -
     # Its own limit, longer than ingest's: see STUDIO_TASK_SOFT_TIME_LIMIT.
     soft_time_limit=SETTINGS.STUDIO_TASK_SOFT_TIME_LIMIT,
 )
-def generate_artifact_task(self, chat_id: str, kind: str) -> dict:
+def generate_artifact_task(self, chat_id: str, kind: str, language: str | None = None) -> dict:
     """Generate a flashcard deck, quiz or mind map for one notebook."""
     try:
         return run_job(
-            lambda: _run_generation(chat_id, kind, task_id=self.request.id),
+            lambda: _run_generation(chat_id, kind, task_id=self.request.id, language=language),
             what=f"Generating {kind} for {chat_id!r}",
             soft_limit=SETTINGS.STUDIO_TASK_SOFT_TIME_LIMIT,
         )

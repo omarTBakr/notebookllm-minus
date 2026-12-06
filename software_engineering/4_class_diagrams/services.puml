@@ -108,7 +108,7 @@ class ModelService
 class NvidiaModelService
 class OpenRouterModelService
 class StudioService {
-  +start(chat_id, kind): StartedGeneration
+  +start(chat_id, kind, language): StartedGeneration
   +find(chat_id, kind)
   +asset_names(asset_ids)
 }
@@ -132,7 +132,7 @@ class DataTableService {
 }
 class SlideDeckService {
   +items_per_batch = 4
-  +finalize(): outline (check_outline) → Draft → consolidate,\n  pick_figures,\n  fit_layouts → SlideCritique + apply_edits ≤ ROUNDS → arrange
+  +finalize(): outline (check_outline) → Draft → consolidate,\n  pick_figures,\n  fit_layouts → (blueprint_check → SlideCritique\n  → apply_edits) ≤ ROUNDS → arrange
 }
 class "slide_deck_pptx" as Pptx <<module>> {
   +deck_shape(items): Deck

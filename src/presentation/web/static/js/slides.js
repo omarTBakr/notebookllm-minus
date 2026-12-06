@@ -18,12 +18,13 @@ import { api } from "./api.js";
 import { citable, cite, generate, resume } from "./artifacts.js";
 import { download, hidePanel, showPanel } from "./studio_panel.js";
 import { deckMarkdown, deckShape, isRtl, mirror, takeawayCards } from "./studio_export.js";
-import { t } from "./i18n.js";
+import { currentLang, t } from "./i18n.js";
 import { toast } from "./soon.js";
 import { state } from "./state.js";
 
 const KIND = "slide_deck";
 const THEME_KEY = "notebookllm.slideTheme";
+const LANG_KEY = "notebookllm.slideLanguage";
 
 let items = [];
 let status = "";
@@ -35,17 +36,21 @@ export function bindSlides() {
   $("btn-slides")?.addEventListener("click", async () => {
     open();
     const existing = await resume(KIND, { onItems: setItems, onStatus: setStatus });
-    if (!existing) generate(KIND, { onItems: setItems, onStatus: setStatus });
+    if (!existing) askLanguage();
   });
+
+  for (const button of document.querySelectorAll("[data-slide-lang]")) {
+    button.addEventListener("click", () => {
+      const language = button.dataset.slideLang;
+      localStorage.setItem(LANG_KEY, language);
+      choosing(false);
+      generate(KIND, { onItems: setItems, onStatus: setStatus, language });
+    });
+  }
 
   $("slides-close")?.addEventListener("click", () => hidePanel("slides", items.length > 0));
 
-  $("slides-again")?.addEventListener("click", () => {
-    items = [];
-    at = 0;
-    render();
-    generate(KIND, { onItems: setItems, onStatus: setStatus });
-  });
+  $("slides-again")?.addEventListener("click", askLanguage);
 
   $("slides-prev")?.addEventListener("click", () => go(-1));
   $("slides-next")?.addEventListener("click", () => go(1));
@@ -120,7 +125,28 @@ export async function repaintSlides() {
   if (set && !$("slides")?.hidden) render();
 }
 
+/** Ask which language the next deck is written in; the last choice (or the
+ * interface's language) is the one already highlighted. */
+function askLanguage() {
+  items = [];
+  at = 0;
+  render();
+  const last = localStorage.getItem(LANG_KEY) || currentLang();
+  for (const button of document.querySelectorAll("[data-slide-lang]")) {
+    button.classList.toggle("is-picked", button.dataset.slideLang === last);
+  }
+  choosing(true);
+}
+
+function choosing(on) {
+  $("slides")?.classList.toggle("slides--choosing", on);
+  const ask = $("slides-language");
+  if (ask) ask.hidden = !on;
+  if (on) ask?.querySelector(".is-picked")?.focus();
+}
+
 function open() {
+  choosing(false);
   showPanel("slides");
   render();
 }

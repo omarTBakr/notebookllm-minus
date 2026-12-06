@@ -33,7 +33,7 @@ are discovered from what is actually installed and reachable, never pinned in co
 
 ## Demo
 
-![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search set to Auto in chat settings, a "Searching the web" pill while the model searches, and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, a designed slide deck enlarged and repainted in three themes, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
+![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search set to Auto in chat settings, a "Searching the web" pill while the model searches, and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, a designed slide deck in the language picked for it, enlarged and repainted in three themes, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
 
 Recorded end to end against the running stack (chat model `gemma4:e4b` on local Ollama), in the light theme, with
 small sources only. All waiting is cut out — indexing, Studio generating, and everything between sending a question
@@ -57,7 +57,7 @@ and its first words — while each answer is kept streaming in at normal speed. 
    Langfuse traces of this notebook's answers, Flower's task history and RabbitMQ's queues, inside the app.
 7. **Agentic research** — a two-part question is planned, researched part by part and combined.
 8. **Memory and models** — `/memory` stores a preference used in later answers; each notebook picks its own models.
-9. **Studio** — a mind map, a briefing report, a data table, a slide deck (enlarged, then shown in its three themes), flashcards and a quiz, each item traceable to its source.
+9. **Studio** — a mind map, a briefing report, a data table, a slide deck (its language picked, then enlarged and shown in its three themes), flashcards and a quiz, each item traceable to its source.
 10. **Theme and Arabic interface** — the dark theme, and Arabic with a right-to-left layout.
 
 A reader's path through it — what [the architecture page](docs/architecture.md) breaks into requests,
@@ -127,7 +127,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Reranking | A multilingual cross-encoder keeps the best passages; without it (or if it fails), passages keep their vector order and pictures follow | [09](docs/features/09_reranking.md) |
 | Guardrails | A guard model checks the question and the streamed answer, micro-batched on Celery; one switch in chat settings turns them on or off for everyone | [10](docs/features/10_guardrails.md) |
 | Memory | `/memory …` stores a fact about the user, folded into every later answer | [11](docs/features/11_memory.md) |
-| Studio | Mind map, flashcards, quiz, briefing report, data table and designed slide decks (themes, layouts, figures from the sources; critiqued and edited before you see them; presentable full screen and downloadable as a matching `.pptx`) from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
+| Studio | Mind map, flashcards, quiz, briefing report, data table and designed slide decks (in English or Arabic, whatever the sources are in; themes, layouts, figures from the sources; judged against a blueprint and edited before you see them; presentable full screen and downloadable as a matching `.pptx`) from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
 | Observability | Langfuse traces, Prometheus, Grafana, Flower, structured logs; all opened inside the app from one Visualization button | [13](docs/features/13_observability.md) |
 | Pictures as sources | Figures and uploaded pictures are captioned, embedded and cited; figures travel with their text | [14](docs/features/14_multimodal_retrieval.md) |
 | Deployment | Docker Compose; `main` deploys when the suite is green | [15](docs/features/15_deployment.md) |

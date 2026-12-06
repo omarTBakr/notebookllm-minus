@@ -698,7 +698,7 @@ def scene_models(r: Recorder) -> None:
     r.pause(0.8)
 
 
-def _studio(r: Recorder, button: str, kind: str, content: str, caption: str, interact) -> None:
+def _studio(r: Recorder, button: str, kind: str, content: str, caption: str, interact, before=None) -> None:
     """Generate one Studio set and wait until it is complete, not just started.
 
     Each panel draws something at once (the mind map's root, an empty card
@@ -710,6 +710,9 @@ def _studio(r: Recorder, button: str, kind: str, content: str, caption: str, int
     page = r.page
     r.caption(caption)
     page.locator(button).click()
+    if before:
+        # A question the panel asks before it starts (the slide deck's language).
+        before()
     with r.waiting("generated on a worker, from the notebook's own chunks"):
         page.wait_for_function(
             """([kind, content]) => {
@@ -802,13 +805,21 @@ def scene_studio(r: Recorder) -> None:
         "Studio: a data table, one cited fact per cell, downloadable as CSV",
         datatable,
     )
+    def slide_language() -> None:
+        page.locator("#slides-language").wait_for(state="visible", timeout=15_000)
+        r.caption("Studio: the slides are written in the language you pick, whatever the sources are in")
+        r.pause(2.5)
+        page.locator('[data-slide-lang="en"]').click()
+        r.caption("Studio: a designed slide deck, judged against a blueprint and edited before you see it")
+
     _studio(
         r,
         "#btn-slides",
         "slides",
         "#slides-body .slide-page",
-        "Studio: a designed slide deck, edited by a critic before you see it, downloadable as .pptx",
+        "Studio: a slide deck",
         slides,
+        before=slide_language,
     )
     _studio(r, "#btn-flashcards", "flashcards", "#flashcards-face .flashcard__inner", "Studio: flashcards", flashcards)
     _studio(r, "#btn-quiz", "quiz", "#quiz-body button", "Studio: a quiz, marked as you answer", quiz)

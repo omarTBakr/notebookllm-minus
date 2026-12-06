@@ -102,6 +102,21 @@ async def test_a_generation_is_queued_and_reports_its_task(client, indexed, queu
     assert queued == [["c1", "flashcards"]]
 
 
+async def test_a_slide_deck_is_queued_in_the_language_asked_for(client, indexed, queued):
+    response = await client.post("/chat/chats/c1/studio/slide_deck?language=ar")
+
+    assert response.status_code == 202, response.text
+    assert queued == [["c1", "slide_deck", "ar"]]
+
+
+async def test_a_language_studio_cannot_write_in_is_refused(client, indexed, queued):
+    response = await client.post("/chat/chats/c1/studio/slide_deck?language=fr")
+
+    assert response.status_code == 400
+    assert "ar" in response.json()["detail"]
+    assert not queued
+
+
 async def test_a_second_click_joins_the_run_already_going(client, indexed, queued):
     """202 means started, 200 means already going. Without the distinction a
     double-click queues a second identical job, and the two would race to

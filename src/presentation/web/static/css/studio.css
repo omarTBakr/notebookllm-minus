@@ -993,3 +993,16 @@
 .slides:fullscreen { display: flex; align-items: center; justify-content: center; background: #000; }
 .slides:fullscreen .slide-frame { inline-size: min(100vw, 177.78vh); border-radius: 0; box-shadow: none; cursor: none; }
 .slides--presenting .slide__cite, .slides--presenting .slides__hint { display: none; }
+
+/* Which language the next deck is written in: asked before each new deck. */
+.slides-language { display: grid; gap: 10px; padding: 18px 4px; text-align: center; }
+.slides-language__question { margin: 0; font-weight: 600; }
+.slides-language__hint { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+.slides-language__choices { display: flex; justify-content: center; gap: 10px; margin-block-start: 4px; }
+.slides-language__choices .btn { min-inline-size: 110px; }
+.slides--choosing .slides-toolbar,
+.slides--choosing #slides-body,
+.slides--choosing .slides__nav,
+.slides--choosing #slides-thumbs,
+.slides--choosing .artifact__actions { display: none; }
+.slides-language__choices .btn.is-picked { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); font-weight: 600; }

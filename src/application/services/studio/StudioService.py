@@ -62,8 +62,11 @@ class StudioService(BaseService):
                 continue
         return names
 
-    async def start(self, chat_id: str, kind: ArtifactKind) -> StartedGeneration:
+    async def start(self, chat_id: str, kind: ArtifactKind, language: str | None = None) -> StartedGeneration:
         """Create the row to poll, then queue the task.
+
+        *language* is the one the set is written in (a slide deck asks for it);
+        None means the notebook's.
 
         Raises ChatNotFoundError -> 404 if the notebook does not exist, before
         anything is queued.
@@ -124,7 +127,7 @@ class StudioService(BaseService):
         )
 
         try:
-            result = self.enqueue([chat_id, kind.value])
+            result = self.enqueue([chat_id, kind.value, language] if language else [chat_id, kind.value])
         except CELERY_BROKER_EXCEPTIONS as exc:
             # The row exists now, so it has to be marked rather than left
             # claiming to be generating something nothing is working on.

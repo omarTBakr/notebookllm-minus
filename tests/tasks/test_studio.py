@@ -783,8 +783,25 @@ class SlidesClient(FakeClient):
         if "presentation editor reviewing a slide deck" in prompt:
             self.review_calls = getattr(self, "review_calls", 0) + 1
             assert "source: summary of content" in prompt, "the critic must see each bullet's source"
-            scores = dict.fromkeys(("headlines", "focus", "concise", "fidelity", "flow", "takeaways"), 5)
-            return json.dumps({"scores": scores, "edits": [{"op": "retitle", "slide": 1, "text": "Overview, edited"}]})
+            scores = dict.fromkeys(("headlines", "focus", "concise", "fidelity", "flow", "takeaways", "language"), 5)
+            return json.dumps(
+                {
+                    "findings": [],
+                    "scores": scores,
+                    "edits": [
+                        {
+                            "op": "retitle",
+                            "rule": "S1",
+                            "slide": 1,
+                            "bullet": 0,
+                            "takeaway": 0,
+                            "to_slide": 0,
+                            "text": "Overview, edited",
+                            "layout": "",
+                        }
+                    ],
+                }
+            )
 
         if "list of bullets" in prompt:
             self.outline_calls += 1

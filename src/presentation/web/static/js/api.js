@@ -155,8 +155,11 @@ export const api = {
   // --- studio ---
   // A generation is started once and read many times: the set grows while the
   // task runs, so the browser re-reads rather than waiting for a result.
-  generateArtifact: (chatId, kind) =>
-    request(`/chat/chats/${chatId}/studio/${kind}`, { method: "POST" }),
+  // `language` writes the set in that language instead of the notebook's.
+  generateArtifact: (chatId, kind, { language } = {}) =>
+    request(`/chat/chats/${chatId}/studio/${kind}${language ? `?language=${encodeURIComponent(language)}` : ""}`, {
+      method: "POST",
+    }),
 
   readArtifact: (chatId, kind) => request(`/chat/chats/${chatId}/studio/${kind}`),
 
