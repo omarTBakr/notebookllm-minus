@@ -766,6 +766,25 @@ def scene_studio(r: Recorder) -> None:
         r.pause(2.5)
         page.locator("#datatable-close").click()
 
+    def slides() -> None:
+        # The cover, then a few pages in the chosen theme, enlarged.
+        page.locator("#slides-enlarge").click()
+        r.pause(2)
+        # The enlarged view covers the page, its buttons included: keys move on.
+        for _ in range(4):
+            page.keyboard.press("ArrowRight")
+            r.pause(2.2)
+        page.keyboard.press("Escape")
+        r.pause(1)
+        # Another theme: the same slides, repainted without generating again.
+        r.caption("Studio: three themes, the .pptx download uses the one picked")
+        for theme in ("paper", "ocean"):
+            page.locator("#slides-theme").select_option(theme)
+            r.pause(2.2)
+        page.locator("#slides-theme").select_option("midnight")
+        r.pause(1)
+        page.locator("#slides-close").click()
+
     _studio(r, "#btn-mindmap", "mindmap", ".mm-node--branch", "Studio: a mind map of the notebook", mindmap)
     _studio(
         r,
@@ -782,6 +801,14 @@ def scene_studio(r: Recorder) -> None:
         "#datatable-body td",
         "Studio: a data table, one cited fact per cell, downloadable as CSV",
         datatable,
+    )
+    _studio(
+        r,
+        "#btn-slides",
+        "slides",
+        "#slides-body .slide-page",
+        "Studio: a designed slide deck, edited by a critic before you see it, downloadable as .pptx",
+        slides,
     )
     _studio(r, "#btn-flashcards", "flashcards", "#flashcards-face .flashcard__inner", "Studio: flashcards", flashcards)
     _studio(r, "#btn-quiz", "quiz", "#quiz-body button", "Studio: a quiz, marked as you answer", quiz)
