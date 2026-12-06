@@ -33,7 +33,7 @@ const polling = new Set();
  * being handed a delta, which keeps it honest about what the server actually
  * holds.
  */
-export async function generate(kind, { onItems, onStatus }) {
+export async function generate(kind, { onItems, onStatus, language }) {
   const chatId = state.notebook?.chat_id;
 
   // A click must always produce a visible result. This used to quietly return
@@ -54,7 +54,7 @@ export async function generate(kind, { onItems, onStatus }) {
   onStatus?.("generating", 0);
 
   try {
-    await api.generateArtifact(chatId, kind);
+    await api.generateArtifact(chatId, kind, { language });
   } catch (err) {
     polling.delete(key);
     onStatus?.("failed", 0);

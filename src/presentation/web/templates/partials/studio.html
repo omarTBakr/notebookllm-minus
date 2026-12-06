@@ -115,6 +115,17 @@
 
       <p class="artifact__status" id="slides-status" hidden></p>
 
+      {# Asked before every new deck: the sources can be in any language, the
+         slides are written in the one picked here. #}
+      <div class="slides-language" id="slides-language" hidden>
+        <p class="slides-language__question" data-i18n="slideLanguageQuestion"></p>
+        <p class="slides-language__hint" data-i18n="slideLanguageHint"></p>
+        <div class="slides-language__choices">
+          <button class="btn btn--outline" data-slide-lang="en" lang="en" dir="ltr">English</button>
+          <button class="btn btn--outline" data-slide-lang="ar" lang="ar" dir="rtl">العربية</button>
+        </div>
+      </div>
+
       {# The slide is drawn from the same design as the .pptx (slide_theme.py),
          sized by its container so it is the same slide at any width. #}
       <div class="slides-toolbar">

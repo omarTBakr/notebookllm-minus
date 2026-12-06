@@ -21,13 +21,16 @@ from application.services.studio.SlideDeckService import (
     SlideDeckService,
     apply_edits,
     arrange,
+    blueprint_check,
     check_outline,
     consolidate,
     fit_layouts,
     new_facts,
+    new_numbers,
     pick_figures,
     render_for_review,
     slide_range,
+    wrong_language,
 )
 from data.models import SlideEdit, SlideOutline
 
@@ -44,8 +47,11 @@ def draft_of(slides, items, **kw):
     return Draft.from_outline(outline(slides, **kw), items, other="More")
 
 
+EDIT_DEFAULTS = {"rule": "", "slide": 0, "bullet": 0, "takeaway": 0, "to_slide": 0, "text": "", "layout": ""}
+
+
 def edit(op, **fields):
-    return SlideEdit(op=op, **fields)
+    return SlideEdit(op=op, **(EDIT_DEFAULTS | fields))
 
 
 # --- the draft and what is stored --------------------------------------------------------
@@ -330,7 +336,8 @@ def test_the_critic_cannot_drop_more_than_a_quarter():
 
 def test_a_slide_emptied_by_edits_disappears():
     items, draft = six()
-    new, _, _ = apply_edits(draft, [edit("move_bullet", bullet=n, to_slide=2) for n in (1, 2, 3)], items)
+    edits = [edit("move_bullet", bullet=1, to_slide=2), edit("move_bullet", bullet=2, to_slide=2)]
+    new, _, _ = apply_edits(draft, edits + [edit("drop_bullet", bullet=3)], items)
 
     assert [s.title for s in new.slides] == ["B"]
 
@@ -378,6 +385,8 @@ class ScriptedClient:
             answer = self.critiques.pop(0)
             if isinstance(answer, Exception):
                 raise answer
+            answer = {"findings": []} | answer
+            answer["edits"] = [EDIT_DEFAULTS | e for e in answer.get("edits", [])]
             return json.dumps(answer)
         self.outline_prompts.append(prompt)
         return json.dumps(self.outlines.pop(0))
@@ -396,7 +405,7 @@ GOOD = {
 
 
 def scores(value):
-    return dict.fromkeys(("headlines", "focus", "concise", "fidelity", "flow", "takeaways"), value)
+    return dict.fromkeys(("headlines", "focus", "concise", "fidelity", "flow", "takeaways", "language"), value)
 
 
 @pytest.fixture
@@ -648,3 +657,241 @@ def test_the_design_endpoint_carries_everything_the_viewer_draws_from():
 def test_the_file_name_is_safe_whatever_the_title():
     assert file_name("Cell biology: an overview!") == "Cell_biology_an_overview.pptx"
     assert file_name("العرض") == "slide_deck.pptx"
+
+
+# --- the blueprint ---------------------------------------------------------------------
+
+
+def rules(findings):
+    return sorted({f.rule for f in findings})
+
+
+def test_a_deck_that_meets_the_blueprint_has_nothing_measured():
+    items = [
+        point(n, text=t)
+        for n, t in enumerate(
+            [
+                "Revenue reached $25M in 2023",
+                "Online sales grew to 44%",
+                "Kelby shop opened in May",
+                "Staff count rose to 310",
+                "Loyalty program launches in April",
+                "Rentals start in June",
+            ],
+            start=1,
+        )
+    ]
+    draft = draft_of(
+        [
+            {"title": "Revenue grew on online sales", "members": [1, 2, 3], "kicker": "The year's results by channel"},
+            {"title": "Next year adds services", "members": [4, 5, 6], "kicker": "Three moves announced for 2024"},
+        ],
+        items,
+        takeaways=("Growth came from the web", "Services widen the offer", "The team grew with it"),
+    )
+    assert blueprint_check(draft, items, "en", "More") == []
+
+
+def test_the_blueprint_check_measures_what_code_can_see():
+    long = "Total revenue for the whole year reached a new record across every single region and channel combined"
+    items = [
+        point(1, text=long),
+        point(2, text="The document says that prices rose sharply"),
+        point(3, text="Online orders grew strongly across the year"),
+        point(4, text="Online orders grew strongly across the year again"),
+        point(5, text="ارتفعت المبيعات في الربع الأخير"),
+        point(6, text="Lonely bullet on its own slide"),
+    ]
+    draft = draft_of(
+        [
+            {"title": "Revenue and orders and prices and everything else that happened this year", "members": [1, 2]},
+            {"title": "Orders grew online", "members": [3, 4, 5], "kicker": "Orders grew online"},
+            {"title": "Lonely", "members": [6]},
+        ],
+        items,
+        takeaways=("Online orders grew strongly across the year",),
+    )
+    found = blueprint_check(draft, items, "en", "More")
+    assert rules(found) == ["B1", "B3", "B5", "D3", "L1", "S1", "S2", "S4"]
+    assert any(f.rule == "D3" and "copies bullet 3" in f.problem for f in found)
+    assert any(f.rule == "L1" and "bullet 5" in f.problem for f in found)
+
+
+def test_two_slides_making_the_same_point_are_measured():
+    items = [point(n, text=f"Fact number {n} about sales") for n in range(1, 5)]
+    draft = draft_of(
+        [
+            {"title": "Sales rose in the north region", "members": [1, 2]},
+            {"title": "Sales rose in the north region again", "members": [3, 4]},
+        ],
+        items,
+    )
+    assert "D2" in rules(blueprint_check(draft, items, "en", "More"))
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "wrong"),
+    [
+        ("Revenue grew 18%", "en", False),
+        ("ارتفعت الإيرادات 18%", "en", True),
+        ("ارتفعت الإيرادات 18%", "ar", False),
+        ("Revenue grew 18%", "ar", True),
+        ("حققت Northwind إيرادات قياسية هذا العام", "ar", False),  # a name stays as written
+        ("تأسست Northwind Outfitters عام 1998 في Kelby، وتوظف 1,240 شخصًا.", "ar", False),
+        ("يشغل Dr. Tomas Arvelo منصب مدير مرصد Halden Ridge منذ عام 2019.", "ar", False),
+        ("Northwind sells tents in Kelby", "ar", True),
+        ("2023", "ar", False),  # nothing to tell from
+    ],
+)
+def test_the_language_of_a_text(text, language, wrong):
+    assert wrong_language(text, language) is wrong
+
+
+@pytest.mark.parametrize(
+    ("new", "context", "added"),
+    [
+        ("Drift bags earned $549k", "revenue 549,000 dollars", []),
+        ("Sold 9,200 units", "sold 9200 units", []),
+        ("Revenue hit $9.3M", "9.3 million in Q4", []),
+        ("بلغت الإيرادات ٢٥ مليون", "revenue reached 25 million", []),
+        ("بيع ٤١٬٠٠٠ خيمة", "41,000 tents sold", []),
+        ("Revenue hit $9.8M", "9.3 million in Q4", ["9.8M"]),
+    ],
+)
+def test_a_number_is_known_in_any_spelling(new, context, added):
+    assert new_numbers(new, context) == added
+
+
+def test_an_edit_in_the_wrong_language_is_rejected():
+    items = [point(n) for n in range(1, 5)]
+    draft = draft_of([{"title": "A", "members": [1, 2]}, {"title": "B", "members": [3, 4]}], items)
+    draft, applied, rejected = apply_edits(draft, [edit("retitle", slide=1, text="Revenue grew strongly")], items, "ar")
+    assert not applied and "not in the deck's language" in rejected[0]
+    _, applied, _ = apply_edits(draft, [edit("retitle", slide=1, text="نمت الإيرادات بقوة")], items, "ar")
+    assert applied
+
+
+async def test_a_measured_problem_keeps_the_critique_going_and_the_critic_is_told(rounds):
+    rounds(3)
+
+    class ArabicParser(Parser):
+        lang = "ar"
+
+        def get(self, group, key, vars=None):
+            import importlib
+
+            module = importlib.import_module(f"application.prompts.locales.ar.{group}")
+            return getattr(module, key).format(**(vars or {}))
+
+    items = [point(n, text=f"نقطة رقم {n} عن المبيعات", source_summary=f"source {n}") for n in range(1, 7)]
+    english = {
+        "title": "Sales deck",
+        "subtitle": "Sub",
+        "slides": [
+            {"title": "المبيعات ارتفعت", "members": [1, 2, 3]},
+            {"title": "الخطط القادمة", "members": [4, 5, 6]},
+        ],
+        "takeaways": ["خلاصة أولى للعرض", "خلاصة ثانية للعرض", "خلاصة ثالثة للعرض"],
+    }
+
+    class ArabicClient(ScriptedClient):
+        async def generate_text(self, prompt, **_):
+            if "مخطط العرض الجيد" in prompt:
+                self.critique_prompts.append(prompt)
+                answer = {"findings": []} | self.critiques.pop(0)
+                answer["edits"] = [EDIT_DEFAULTS | e for e in answer.get("edits", [])]
+                return json.dumps(answer)
+            return await super().generate_text(prompt)
+
+    client = ArabicClient(
+        [english],
+        [
+            {"scores": scores(5), "edits": []},  # high score, but the deck title is English
+        ]
+        * 1
+        + [{"scores": scores(5), "edits": [{"op": "set_kicker", "slide": 1, "text": "سياق"}]}],
+    )
+    # Round one scores 5 with no edits: the measured problem stops nothing by
+    # itself, but "no usable edits" does. The prompt carried the measurement.
+    stored = await SlideDeckService().finalize(client, ArabicParser(), items)
+
+    assert "L1 deck: the deck title is not in the deck's language" in client.critique_prompts[0]
+    assert stored[0]["deck_language"] == "ar"
+
+
+async def test_a_good_score_with_a_measured_problem_left_is_not_good_enough(rounds):
+    rounds(3)
+    items = [sourced(n) for n in range(1, 7)]
+    crowded = dict(GOOD, slides=[{"title": "A", "members": [1, 2, 3, 4, 5]}, {"title": "B", "members": [6]}])
+    client = ScriptedClient(
+        [crowded, crowded],
+        [
+            {"scores": scores(5), "edits": [{"op": "set_kicker", "slide": 1, "text": "Context one"}]},
+            {"scores": scores(5), "edits": [{"op": "move_bullet", "bullet": 5, "to_slide": 2}]},
+            {"scores": scores(5), "edits": []},
+        ],
+    )
+    await SlideDeckService().finalize(client, Parser(), items)
+    # Slide B holds one bullet (S4) until round two moves one there; only then does a 5 stop the loop.
+    assert len(client.critique_prompts) == 2
+    assert "S4 slide 2" in client.critique_prompts[0]
+
+
+def test_a_merge_or_move_that_overfills_a_slide_is_rejected():
+    items = [point(n) for n in range(1, 10)]
+    draft = draft_of(
+        [
+            {"title": "A", "members": [1, 2, 3, 4, 5]},
+            {"title": "B", "members": [6, 7]},
+            {"title": "C", "members": [8, 9]},
+        ],
+        items,
+    )
+    _, applied, rejected = apply_edits(
+        draft,
+        [edit("merge_into", slide=2, to_slide=1), edit("move_bullet", bullet=8, to_slide=1)],
+        items,
+    )
+    assert not applied
+    assert "more than 5 bullets" in rejected[0] and "is full" in rejected[1]
+
+
+def test_a_new_headline_loses_its_full_stop():
+    items = [point(n) for n in range(1, 5)]
+    draft = draft_of([{"title": "A", "members": [1, 2]}, {"title": "B", "members": [3, 4]}], items)
+    draft, _, _ = apply_edits(draft, [edit("retitle", slide=1, text="Prices rose 8% in March.")], items)
+    assert draft.slides[0].title == "Prices rose 8% in March"
+
+
+async def test_the_critic_is_told_what_happened_to_its_last_edits(rounds):
+    rounds(2)
+    client = ScriptedClient(
+        [GOOD],
+        [
+            {
+                "scores": scores(3),
+                "edits": [
+                    {"op": "retitle", "slide": 1, "text": "Sales grew"},
+                    {"op": "retitle", "slide": 9, "text": "Nowhere"},
+                ],
+            },
+            {"scores": scores(3), "edits": []},
+        ],
+    )
+    await SlideDeckService().finalize(client, Parser(), [sourced(n) for n in range(1, 7)])
+
+    first, second = client.critique_prompts
+    assert "- (first round)" in first
+    assert "applied: retitle[-] slide=1" in second and "rejected: retitle[-] slide=9" in second
+    assert "no such slide" in second
+
+
+def test_the_critic_numbers_bullets_down_the_deck_and_code_maps_them_back():
+    items = [point(n, text=f"Point {n}", source_summary=f"Source {n}") for n in range(1, 5)]
+    draft = draft_of([{"title": "A", "members": [3, 4]}, {"title": "B", "members": [1, 2]}], items)
+
+    text = render_for_review(draft, items)
+    assert "  1. Point 3" in text and "  3. Point 1" in text
+
+    new, applied, _ = apply_edits(draft, [edit("rewrite_bullet", bullet=1, text="Point 3, shorter")], items)
+    assert applied and new.texts == {3: "Point 3, shorter"}

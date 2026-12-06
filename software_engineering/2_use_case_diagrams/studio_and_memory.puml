@@ -14,7 +14,7 @@ rectangle "Studio" {
   usecase "Generate a mind map" as UC_map
   usecase "Generate a briefing report" as UC_report
   usecase "Generate a data table" as UC_table
-  usecase "Generate a slide deck\n(layouts, figures; critiqued and\nedited up to 3 rounds)" as UC_slides
+  usecase "Generate a slide deck\nin the language I pick\n(layouts, figures; critiqued against\na blueprint, edited up to 3 rounds)" as UC_slides
   usecase "Present / theme a slide deck" as UC_present
   usecase "Export (Markdown / CSV / PPTX)" as UC_export
   usecase "Return the generation\nalready in progress" as UC_idem

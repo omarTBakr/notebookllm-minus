@@ -39,7 +39,7 @@ import re
 from dataclasses import dataclass, field
 
 from data.models import SlideCritique, SlideOutline, SlidePointSet
-from data.models.artifact.slides import EDIT_OPS, LAYOUTS
+from data.models.artifact.slides import EDIT_OPS, LAYOUTS, Finding
 from shared.enums import ArtifactKind
 from shared.exceptions import StructuredOutputError
 from shared.utils import get_logger, get_settings
@@ -77,7 +77,35 @@ GOOD_ENOUGH = 4.0
 MAX_FIGURES = 4
 LIMITS = {"title": 80, "kicker": 140, "bullet": 160, "takeaway": 160, "quote": 140}
 
-DECK_FIELDS = ("deck_title", "deck_subtitle", "deck_takeaways")
+DECK_FIELDS = ("deck_title", "deck_subtitle", "deck_takeaways", "deck_language")
+
+#: The blueprint the critic judges a deck against: rule id -> (the score area
+#: it belongs to, what it asks). The review prompts spell every rule out in
+#: their own language with these ids; code measures the ones it can
+#: (`blueprint_check`) and tells the critic, which then has to fix them.
+BLUEPRINT = {
+    "D1": ("flow", "overview first, details grouped by theme, implications last"),
+    "D2": ("focus", "no two slides make the same point"),
+    "D3": ("takeaways", "3 to 5 takeaways, each a conclusion, never a copy of one bullet"),
+    "S1": ("headlines", "the title is a claim stating the point, at most eight words"),
+    "S2": ("headlines", "the kicker adds context and never repeats the title"),
+    "S3": ("focus", "one idea per slide"),
+    "S4": ("focus", "2 to 5 bullets per slide"),
+    "S5": ("focus", "the layout fits the content"),
+    "B1": ("concise", "one fact, at most twelve words"),
+    "B2": ("concise", "bullets on a slide are parallel"),
+    "B3": ("concise", "no bullet repeats another"),
+    "B4": ("fidelity", "every number and name is supported by the source"),
+    "B5": ("concise", "no filler such as 'the document says'"),
+    "L1": ("language", "every text is in the deck's language"),
+}
+
+#: What code measures, with some slack over what the prompt asks: a title of
+#: nine words is not worth a round, one of fourteen is.
+TITLE_WORDS_MAX = 10
+BULLET_WORDS_MAX = 16
+#: Word overlap (Jaccard) at which two texts say the same thing.
+SIMILAR = 0.7
 
 #: Kept on each item only while the deck is being made: the source's summary
 #: (for the reviewer), the cited chunk's kind and the figure it links to.
@@ -147,23 +175,31 @@ class SlideDeckService(ArtifactService):
         pick_figures(draft, items)
         fit_layouts(draft, items)
 
+        language = getattr(parser, "lang", "") or ""
         previous: set | None = None
+        history: list[str] = []
         for round_no in range(1, rounds + 1):
-            critique = await self._critique(client, parser, draft, items)
+            measured = blueprint_check(draft, items, language, other)
+            critique = await self._critique(client, parser, draft, items, measured, history)
             if critique is None:
                 break
 
             score = critique.scores.average()
             edits = critique.edits[:MAX_EDITS]
-            draft, applied, rejected = apply_edits(draft, edits, items)
+            draft, applied, rejected = apply_edits(draft, edits, items, language)
             fit_layouts(draft, items)
+            left = blueprint_check(draft, items, language, other)
 
             logger.info(
-                "Slide deck critique round %d/%d: score %.1f (%s), %d edit(s) applied, %d rejected",
+                "Slide deck critique round %d/%d: score %.1f (%s); measured %d -> %d; critic found %s; "
+                "%d edit(s) applied, %d rejected",
                 round_no,
                 rounds,
                 score,
                 ", ".join(f"{k} {v}" for k, v in critique.scores.model_dump().items()),
+                len(measured),
+                len(left),
+                ", ".join(f.rule for f in critique.findings) or "nothing",
                 len(applied),
                 len(rejected),
             )
@@ -171,10 +207,11 @@ class SlideDeckService(ArtifactService):
                 logger.info("  applied: %s", line)
             for line in rejected:
                 logger.info("  rejected: %s", line)
+            history = [f"applied: {line}" for line in applied] + [f"rejected: {line}" for line in rejected]
 
             keys = {edit_key(edit) for edit in edits}
-            if score >= GOOD_ENOUGH:
-                logger.info("Slide deck critique: good enough after round %d", round_no)
+            if score >= GOOD_ENOUGH and not left:
+                logger.info("Slide deck critique: meets the blueprint after round %d", round_no)
                 break
             if not applied:
                 logger.info("Slide deck critique: no usable edits in round %d; keeping this deck", round_no)
@@ -184,7 +221,14 @@ class SlideDeckService(ArtifactService):
                 break
             previous = keys
 
-        return arrange(draft, items)
+        unmet = blueprint_check(draft, items, language, other)
+        if unmet:
+            logger.info("Slide deck: %d measured blueprint problem(s) left: %s", len(unmet), render_checks(unmet))
+
+        arranged = arrange(draft, items)
+        if arranged and language:
+            arranged[0]["deck_language"] = language
+        return arranged
 
     async def _outline(self, client, prompt: str) -> SlideOutline | None:
         try:
@@ -193,9 +237,25 @@ class SlideDeckService(ArtifactService):
             logger.warning("Slide deck outline failed: %s", exc)
             return None
 
-    async def _critique(self, client, parser, draft: "Draft", items: list[dict]) -> SlideCritique | None:
-        """The critic's scores and edits, or None when it could not give them."""
-        prompt = parser.get("studio", "slides_review_prompt", {"deck": render_for_review(draft, items)})
+    async def _critique(
+        self,
+        client,
+        parser,
+        draft: "Draft",
+        items: list[dict],
+        measured: list | None = None,
+        history: list[str] | None = None,
+    ) -> SlideCritique | None:
+        """The critic's findings, scores and edits, or None when it could not give them."""
+        prompt = parser.get(
+            "studio",
+            "slides_review_prompt",
+            {
+                "deck": render_for_review(draft, items),
+                "checks": render_checks(measured or []),
+                "history": "\n".join(f"- {line}" for line in history or []) or "- (first round)",
+            },
+        )
         try:
             return await generate_structured(client, prompt, SlideCritique, max_tokens=get_settings().STUDIO_MAX_TOKENS)
         except StructuredOutputError as exc:
@@ -293,6 +353,12 @@ class Draft:
     def text(self, items: list[dict], n: int) -> str:
         return self.texts.get(n) or items[n - 1].get("bullet", "")
 
+    def order(self) -> list[int]:
+        """The bullets in the order the deck shows them. The critic numbers
+        bullets 1..N in this order (gemma4 counts down the page, not by the
+        bullets' places in the generated list), and code maps them back."""
+        return [n for slide in self.slides for n in slide.members if n not in self.dropped]
+
     def slide_of(self, n: int) -> DraftSlide | None:
         return next((s for s in self.slides if n in s.members), None)
 
@@ -387,13 +453,65 @@ def check_outline(outline: SlideOutline, bullet_count: int) -> list[str]:
     return problems
 
 
-_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٬٫", "01234567890123456789,.")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _NAME = re.compile(r"\b[A-Z][A-Za-z]{2,}")
 
 
 def numbers_in(text: str) -> set[str]:
     return set(_NUMBER.findall(text.translate(_DIGITS)))
+
+
+_SCALED = re.compile(
+    r"(\d+(?:[.,]\d+)*)\s*(thousand|million|billion|bn|k|m|b|ألف|آلاف|مليون|ملايين|مليار)?(?![a-z])",
+    re.IGNORECASE,
+)
+_SCALE = {
+    "k": 1e3,
+    "thousand": 1e3,
+    "ألف": 1e3,
+    "آلاف": 1e3,
+    "m": 1e6,
+    "million": 1e6,
+    "مليون": 1e6,
+    "ملايين": 1e6,
+    "b": 1e9,
+    "bn": 1e9,
+    "billion": 1e9,
+    "مليار": 1e9,
+}
+
+
+def _number(digits: str) -> float | None:
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", digits):
+        digits = digits.replace(",", "")
+    try:
+        return float(digits.replace(",", "."))
+    except ValueError:
+        return None
+
+
+def number_values(text: str) -> list[tuple[str, float, float]]:
+    """Each number in *text*: as written, its value, and its value with the
+    scale word after it ("$549k" -> 549 and 549000)."""
+    found = []
+    for match in _SCALED.finditer(text.translate(_DIGITS)):
+        value = _number(match.group(1))
+        if value is not None:
+            scale = _SCALE.get((match.group(2) or "").casefold(), 1)
+            found.append((match.group(0).strip(), value, value * scale))
+    return found
+
+
+def new_numbers(new: str, context: str) -> list[str]:
+    """Numbers in *new* whose value *context* never gives, in any spelling:
+    "549,000", "$549k" and "٥٤٩ ألف" are one number."""
+    known = [v for _, plain, scaled in number_values(context) for v in (plain, scaled)]
+
+    def seen(value: float) -> bool:
+        return any(abs(value - k) <= 0.005 * max(abs(k), 1) for k in known)
+
+    return sorted({raw for raw, plain, scaled in number_values(new) if not (seen(scaled) or seen(plain))})
 
 
 def new_facts(new: str, context: str) -> list[str]:
@@ -403,7 +521,7 @@ def new_facts(new: str, context: str) -> list[str]:
     a name its source never gave is a hallucination with a citation on it.
     The first word is skipped -- it is capitalised for being first.
     """
-    found = sorted(numbers_in(new) - numbers_in(context))
+    found = new_numbers(new, context)
     lowered = context.casefold()
     words = _NAME.findall(new)
     first = new.strip().split(" ", 1)[0] if new.strip() else ""
@@ -488,11 +606,135 @@ def pick_figures(draft: Draft, items: list[dict], limit: int = MAX_FIGURES) -> N
 # --- the critic's edits ---------------------------------------------------------------
 
 
+# --- the blueprint, measured -----------------------------------------------------------
+
+_WORD = re.compile(r"[^\W_]+")
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
+_LATIN = re.compile(r"[A-Za-z]")
+_FILLER = re.compile(
+    r"\b(?:the|this) (?:document|text|report|source|passage|section|paper|article)s? "
+    r"(?:says|states|mentions|notes|describes|discusses|explains|covers)\b"
+    r"|يذكر المستند|تذكر الوثيقة|يقول النص|يتناول هذا القسم|يشير المصدر|تذكر المقالة",
+    re.IGNORECASE,
+)
+
+
+def words(text: str) -> list[str]:
+    return _WORD.findall(text.casefold())
+
+
+def similar(a: str, b: str) -> bool:
+    """Whether two texts say the same thing, by their shared words.
+
+    Texts of under four words are too short to tell, and two texts with
+    different numbers are different facts ("rose 18% in 2023", "rose 12% in
+    2024"), however many words they share.
+    """
+    if min(len(set(words(a))), len(set(words(b)))) < 4 or numbers_in(a) != numbers_in(b):
+        return False
+    return overlap(a, b) >= SIMILAR
+
+
+def overlap(a: str, b: str) -> float:
+    """The share of words two texts have in common (Jaccard)."""
+    left, right = set(words(a)), set(words(b))
+    return len(left & right) / len(left | right) if left and right else 0.0
+
+
+def wrong_language(text: str, language: str) -> bool:
+    """Whether *text* is written in another language than the deck's.
+
+    Counted in words, not letters: names stay as the source writes them, so
+    an Arabic bullet may be half Latin letters ("تأسست Northwind Outfitters عام
+    1998 في Kelby") and still be Arabic. A capitalised Latin word is taken for
+    a name; an English sentence is told by its ordinary lower-case words.
+    """
+    if language not in ("ar", "en"):
+        return False
+    tokens = text.split()
+    arabic = sum(1 for w in tokens if _ARABIC.search(w))
+    latin = [w for w in tokens if _LATIN.search(w) and not _ARABIC.search(w)]
+    plain = sum(1 for w in latin if w.strip("\"'(«“").islower())
+    if language == "ar":
+        return plain >= 1 and plain > arabic
+    return arabic >= 2 and arabic > len(latin)
+
+
+def blueprint_check(draft: "Draft", items: list[dict], language: str, other: str = "") -> list[Finding]:
+    """The blueprint rules code can measure, broken in this deck.
+
+    Slides are numbered as the critic sees them (`render_for_review`). The
+    critic is told these as certain and asked to fix each with an edit, and a
+    deck with any left is not good enough, whatever the critic scores it.
+    """
+    found: list[Finding] = []
+    shown = {n: at for at, n in enumerate(draft.order(), start=1)}
+
+    def add(rule: str, slide: int, problem: str) -> None:
+        found.append(Finding(rule=rule, slide=slide, problem=problem))
+
+    for text, what in ((draft.title, "deck title"), (draft.subtitle, "deck subtitle")):
+        if wrong_language(text, language):
+            add("L1", 0, f"the {what} is not in the deck's language")
+
+    titles: list[tuple[int, str]] = []
+    bullets: list[tuple[int, int, str]] = []
+    for at, slide in enumerate(draft.slides, start=1):
+        topic = slide.title != other
+        if wrong_language(slide.title, language):
+            add("L1", at, "the title is not in the deck's language")
+        if topic and len(words(slide.title)) > TITLE_WORDS_MAX:
+            add("S1", at, f"the title has {len(words(slide.title))} words (at most 8)")
+        if topic and slide.kicker and overlap(slide.kicker, slide.title) >= SIMILAR:
+            add("S2", at, "the kicker repeats the title")
+        if slide.kicker and wrong_language(slide.kicker, language):
+            add("L1", at, "the kicker is not in the deck's language")
+        members = [n for n in slide.members if n not in draft.dropped]
+        if topic and len(draft.slides) > 1 and len(members) == 1:
+            add("S4", at, "the slide has one bullet; merge it or move the bullet")
+        for title_at, title in titles:
+            if topic and similar(title, slide.title):
+                add("D2", at, f"the title makes the same point as slide {title_at}")
+                break
+        if topic:
+            titles.append((at, slide.title))
+        for n in members:
+            text = draft.text(items, n)
+            if wrong_language(text, language):
+                add("L1", at, f"bullet {shown[n]} is not in the deck's language")
+            if len(words(text)) > BULLET_WORDS_MAX:
+                add("B1", at, f"bullet {shown[n]} has {len(words(text))} words (at most 12)")
+            if _FILLER.search(text):
+                add("B5", at, f"bullet {shown[n]} is filler about the document")
+            for other_n, _, other_text in bullets:
+                if similar(text, other_text):
+                    add("B3", at, f"bullet {shown[n]} repeats bullet {shown[other_n]}")
+                    break
+            bullets.append((n, at, text))
+
+    if not MIN_TAKEAWAYS <= len(draft.takeaways) <= 5:
+        add("D3", 0, f"there are {len(draft.takeaways)} takeaways (3 to 5)")
+    for i, line in enumerate(draft.takeaways, start=1):
+        if wrong_language(line, language):
+            add("L1", 0, f"takeaway {i} is not in the deck's language")
+        copy_of = next((n for n, _, text in bullets if similar(line, text)), None)
+        if copy_of:
+            add("D3", 0, f"takeaway {i} copies bullet {shown[copy_of]}")
+    return found
+
+
+def render_checks(findings: list[Finding]) -> str:
+    """What code measured, for the critic's prompt."""
+    if not findings:
+        return "- (nothing)"
+    return "\n".join(f"- {f.rule} " + (f"slide {f.slide}: " if f.slide else "deck: ") + f.problem for f in findings)
+
+
 def edit_key(edit) -> tuple:
     return (edit.op, edit.slide, edit.bullet, edit.takeaway, edit.to_slide, edit.text.strip().casefold(), edit.layout)
 
 
-def apply_edits(draft: Draft, edits: list, items: list[dict]) -> tuple[Draft, list[str], list[str]]:
+def apply_edits(draft: Draft, edits: list, items: list[dict], language: str = "") -> tuple[Draft, list[str], list[str]]:
     """Apply the critic's edits that pass their checks; return the new draft,
     and a line for each edit applied and each rejected, with the reason.
 
@@ -511,23 +753,29 @@ def apply_edits(draft: Draft, edits: list, items: list[dict]) -> tuple[Draft, li
             return shown[number - 1]
         return None
 
+    order = draft.order()
+
     def bullet_ok(n: int) -> bool:
         return 1 <= n <= len(items) and n not in draft.dropped and draft.slide_of(n) is not None
 
     for edit in edits:
         op, text = edit.op.strip().lower(), " ".join(edit.text.split())
-        label = (
-            f"{op} slide={edit.slide} bullet={edit.bullet} takeaway={edit.takeaway} to={edit.to_slide} {text[:60]!r}"
-        )
+        label = f"{op}[{getattr(edit, 'rule', '') or '-'}] slide={edit.slide} bullet={edit.bullet} takeaway={edit.takeaway} to={edit.to_slide} {text[:60]!r}"
         reason = None
+        # The number the critic was shown, as the bullet's place in the items.
+        n = order[edit.bullet - 1] if 1 <= edit.bullet <= len(order) else 0
 
         if op not in EDIT_OPS:
             reason = "unknown op"
+        elif text and wrong_language(text, language):
+            reason = "not in the deck's language"
         elif op in ("retitle", "set_kicker", "set_layout", "merge_into") and slide(edit.slide) is None:
             reason = "no such slide"
-        elif op in ("rewrite_bullet", "move_bullet", "drop_bullet") and not bullet_ok(edit.bullet):
+        elif op in ("rewrite_bullet", "move_bullet", "drop_bullet") and not bullet_ok(n):
             reason = "no such bullet"
         elif op == "retitle":
+            # A headline is not a sentence: "Prices rose 8%", not "Prices rose 8%."
+            text = text.rstrip(".。؛;")
             others = {s.title.casefold() for s in draft.slides if s is not slide(edit.slide)}
             if not text or len(text) > LIMITS["title"]:
                 reason = "title empty or too long"
@@ -545,8 +793,8 @@ def apply_edits(draft: Draft, edits: list, items: list[dict]) -> tuple[Draft, li
             else:
                 slide(edit.slide).kicker = text
         elif op == "rewrite_bullet":
-            old = draft.text(items, edit.bullet)
-            added = new_facts(text, old + " " + (items[edit.bullet - 1].get(SOURCE) or ""))
+            old = draft.text(items, n)
+            added = new_facts(text, old + " " + (items[n - 1].get(SOURCE) or ""))
             if not text or len(text) > LIMITS["bullet"]:
                 reason = "bullet empty or too long"
             elif text == old:
@@ -554,26 +802,30 @@ def apply_edits(draft: Draft, edits: list, items: list[dict]) -> tuple[Draft, li
             elif added:
                 reason = f"adds what the source does not say: {', '.join(added)}"
             else:
-                draft.texts[edit.bullet] = text
+                draft.texts[n] = text
         elif op == "move_bullet":
-            target, current = slide(edit.to_slide), draft.slide_of(edit.bullet)
+            target, current = slide(edit.to_slide), draft.slide_of(n)
             if target is None:
                 reason = "no such target slide"
             elif target is current:
                 reason = "already on that slide"
+            elif len(target.members) >= MAX_BULLETS:
+                reason = f"slide {edit.to_slide} is full ({MAX_BULLETS} bullets)"
             else:
-                draft.remove_member(current, edit.bullet)
-                target.members.append(edit.bullet)
+                draft.remove_member(current, n)
+                target.members.append(n)
         elif op == "drop_bullet":
             if len(draft.dropped) >= cap:
                 reason = f"drop limit ({cap}) reached"
             else:
-                draft.dropped.add(edit.bullet)
-                draft.remove_member(draft.slide_of(edit.bullet), edit.bullet)
+                draft.dropped.add(n)
+                draft.remove_member(draft.slide_of(n), n)
         elif op == "merge_into":
             source, target = slide(edit.slide), slide(edit.to_slide)
             if target is None or target is source:
                 reason = "no such target slide"
+            elif len(target.members) + len(source.members) > MAX_BULLETS:
+                reason = f"together they hold more than {MAX_BULLETS} bullets (blueprint S4)"
             else:
                 target.members.extend(source.members)
                 draft.slides.remove(source)
@@ -610,6 +862,7 @@ def apply_edits(draft: Draft, edits: list, items: list[dict]) -> tuple[Draft, li
 def render_for_review(draft: Draft, items: list[dict]) -> str:
     """The deck as the critic reads it: numbered slides and bullets, each
     bullet beside the summary of the passage it came from."""
+    shown = {n: at for at, n in enumerate(draft.order(), start=1)}
     lines = [f"Title: {draft.title}", f"Subtitle: {draft.subtitle}", ""]
     for at, slide in enumerate(draft.slides, start=1):
         lines.append(f"Slide {at} [{slide.layout}]: {slide.title}")
@@ -618,8 +871,10 @@ def render_for_review(draft: Draft, items: list[dict]) -> str:
         if slide.layout == "stat":
             lines.append(f"  stat: {slide.stat_value} {slide.stat_label}")
         for n in slide.members:
+            if n in draft.dropped:
+                continue
             source = items[n - 1].get(SOURCE) or "(no summary)"
-            lines.append(f"  {n}. {draft.text(items, n)}\n     source: {source}")
+            lines.append(f"  {shown[n]}. {draft.text(items, n)}\n     source: {source}")
         lines.append("")
     lines.append("Takeaways:")
     lines.extend(f"  {i}. {line}" for i, line in enumerate(draft.takeaways, start=1))

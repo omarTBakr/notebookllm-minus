@@ -163,7 +163,10 @@ EDIT_OPS = (
 
 
 class CritiqueScores(BaseModel):
-    """The reviewer's rubric, each 1 (poor) to 5 (nothing to fix)."""
+    """The reviewer's rubric, each 1 (poor) to 5 (nothing to fix).
+
+    One score per area of the blueprint (SlideDeckService.BLUEPRINT).
+    """
 
     headlines: int
     focus: int
@@ -171,6 +174,7 @@ class CritiqueScores(BaseModel):
     fidelity: int
     flow: int
     takeaways: int
+    language: int
 
     @field_validator("*", mode="before")
     @classmethod
@@ -182,8 +186,32 @@ class CritiqueScores(BaseModel):
             return 3
 
     def average(self) -> float:
-        values = [self.headlines, self.focus, self.concise, self.fidelity, self.flow, self.takeaways]
+        values = list(self.model_dump().values())
         return sum(values) / len(values)
+
+
+def _rule_id(value) -> str:
+    """'b1', ' B1 ', 'B1 (concise)' -> 'B1'."""
+    text = str(value or "").strip().upper()
+    return text[:2] if len(text) >= 2 and text[0].isalpha() and text[1].isdigit() else text[:8]
+
+
+class Finding(BaseModel):
+    """One blueprint rule the deck breaks, as the critic (or code) sees it."""
+
+    rule: str
+    slide: int = 0
+    problem: str = ""
+
+    @field_validator("rule", mode="before")
+    @classmethod
+    def _clean_rule(cls, value):
+        return _rule_id(value)
+
+    @field_validator("problem", mode="before")
+    @classmethod
+    def _short(cls, value):
+        return str(value or "")[:200]
 
 
 class SlideEdit(BaseModel):
@@ -199,28 +227,78 @@ class SlideEdit(BaseModel):
     """
 
     op: str
-    slide: int = 0
-    bullet: int = 0
-    takeaway: int = 0
-    to_slide: int = 0
-    text: str = ""
-    layout: str = ""
+    rule: str
+    # Every field is required, 0 or "" where the op does not use it: a field
+    # with a default is one gemma4 leaves out, and an edit without its bullet
+    # number cannot be applied.
+    slide: int
+    bullet: int
+    takeaway: int
+    to_slide: int
+    text: str
+    layout: str
+
+    @field_validator("rule", mode="before")
+    @classmethod
+    def _clean_rule(cls, value):
+        return _rule_id(value)
 
 
 class SlideCritique(BaseModel):
-    """A reviewer's verdict: scores against the rubric, and the edits to make."""
+    """A reviewer's verdict against the blueprint: the rules broken, scores per
+    area, and the edits to make, each naming the rule it fixes."""
 
+    findings: list[Finding] = Field(...)
     scores: CritiqueScores
     edits: list[SlideEdit] = Field(...)
 
     model_config = {
         "json_schema_extra": {
             "example": {
-                "scores": {"headlines": 3, "focus": 4, "concise": 4, "fidelity": 5, "flow": 4, "takeaways": 3},
+                "findings": [
+                    {"rule": "S1", "slide": 2, "problem": "EXAMPLE ONLY - the title is a topic, not a claim"},
+                    {"rule": "B1", "slide": 3, "problem": "EXAMPLE ONLY - bullet 7 has 19 words"},
+                ],
+                "scores": {
+                    "headlines": 3,
+                    "focus": 4,
+                    "concise": 3,
+                    "fidelity": 5,
+                    "flow": 4,
+                    "takeaways": 3,
+                    "language": 5,
+                },
                 "edits": [
-                    {"op": "retitle", "slide": 2, "text": "EXAMPLE ONLY - a headline stating the point"},
-                    {"op": "rewrite_bullet", "bullet": 7, "text": "EXAMPLE ONLY - a shorter bullet"},
-                    {"op": "move_bullet", "bullet": 4, "to_slide": 3},
+                    {
+                        "op": "retitle",
+                        "rule": "S1",
+                        "slide": 2,
+                        "bullet": 0,
+                        "takeaway": 0,
+                        "to_slide": 0,
+                        "text": "EXAMPLE ONLY - a headline stating the point",
+                        "layout": "",
+                    },
+                    {
+                        "op": "rewrite_bullet",
+                        "rule": "B1",
+                        "slide": 3,
+                        "bullet": 7,
+                        "takeaway": 0,
+                        "to_slide": 0,
+                        "text": "EXAMPLE ONLY - a shorter bullet",
+                        "layout": "",
+                    },
+                    {
+                        "op": "move_bullet",
+                        "rule": "S3",
+                        "slide": 3,
+                        "bullet": 4,
+                        "takeaway": 0,
+                        "to_slide": 5,
+                        "text": "",
+                        "layout": "",
+                    },
                 ],
             }
         }

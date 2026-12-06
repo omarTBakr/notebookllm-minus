@@ -43,8 +43,11 @@ rectangle "Studio" {
       in a fitting layout (bullets, big number, comparison, quote, figure), then takeaway cards.
     * Figures from my documents appear on the slides that discuss them.
     * Every bullet opens its page; the deck fills while I read and is laid out at the end.
-    * A critic scores the deck and its checked edits are applied, at most
-      STUDIO_SLIDES_REVIEW_ROUNDS times; it may not add facts the sources lack.
+    * I am asked which language the slides are in (English or Arabic), whatever
+      language my sources are in.
+    * A critic judges the deck against a blueprint of numbered rules, told what code
+      measured, and its checked edits are applied, at most STUDIO_SLIDES_REVIEW_ROUNDS
+      times; it may not add facts the sources lack or write in another language.
     * I pick one of three themes, enlarge or present it full screen, copy it as Markdown,
       or download a .pptx that looks like what I saw (notes and sources included;
       Arabic decks read right to left).

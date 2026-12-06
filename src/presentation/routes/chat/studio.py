@@ -24,7 +24,7 @@ from application.services.studio.slide_deck_pptx import (
 )
 from application.services.studio.slide_theme import design, get_theme
 from presentation import dependencies as deps
-from shared.enums import ArtifactKind, ArtifactStatus
+from shared.enums import ArtifactKind, ArtifactStatus, Language
 from shared.exceptions import InvalidInputError, NotFoundError
 
 studio_router = APIRouter()
@@ -46,8 +46,11 @@ def _parse_kind(kind: str) -> ArtifactKind:
 
 
 @studio_router.post("/chats/{chat_id}/studio/{kind}")
-async def generate_artifact(chat_id: str, kind: str, http_request: Request):
+async def generate_artifact(chat_id: str, kind: str, http_request: Request, language: str = ""):
     """Start generating a deck or quiz for this notebook.
+
+    ``?language=ar`` writes the set in that language instead of the
+    notebook's: the slide deck asks the user which one they want.
 
     202 with the task id, or 200 with the id of the run already in flight — the
     same distinction the ingestion routes draw, so a caller can tell "started"
@@ -55,8 +58,12 @@ async def generate_artifact(chat_id: str, kind: str, http_request: Request):
     job when someone double-clicks a tile.
     """
     artifact_kind = _parse_kind(kind)
+    if language and language not in {lang.value for lang in Language}:
+        raise InvalidInputError(
+            f"{language!r} is not a language Studio writes in. Available: {', '.join(lang.value for lang in Language)}"
+        )
 
-    started = await deps.studio(http_request).start(chat_id, artifact_kind)
+    started = await deps.studio(http_request).start(chat_id, artifact_kind, language or None)
 
     if started.already_running:
         return JSONResponse(

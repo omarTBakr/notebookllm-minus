@@ -13,8 +13,8 @@ participant "Quiz / Flashcard / MindMap /\nReport / DataTable /\nSlideDeck Servi
 participant "generate_structured" as sg
 participant "chat client\n(num_ctx = STUDIO_NUM_CTX)" as llm
 
-ui -> route : POST /chats/{id}/studio/{kind}
-route -> studio : start(chat, kind)
+ui -> route : POST /chats/{id}/studio/{kind}\n(slide deck: ?language= the user picked)
+route -> studio : start(chat, kind, language)
 studio -> db : one already GENERATING? → return it
 studio -> db : Artifact(status=GENERATING)
 studio -> q : generate_artifact_task
@@ -55,10 +55,11 @@ opt slide deck: outline, then critique (≤ STUDIO_SLIDES_REVIEW_ROUNDS)
     gen -> sg : SlideOutline again, with the faults (once)
   end
   gen -> gen : Draft; consolidate (one-bullet slides and loose bullets\njoin a slide from the same document);\npick_figures (cited image chunk or linked figure, ≤ 4);\nfit_layouts (stat needs its number, image needs a figure)
-  loop until average score ≥ 4, no edit applies, edits repeat, or rounds spent
-    gen -> sg : SlideCritique (deck, each bullet beside its source summary)
-    sg --> gen : rubric scores + ≤ 8 edits
-    gen -> gen : apply_edits: checked edits change the Draft\n(no new numbers or names, ≤ 25% dropped, no no-ops)
+  loop until score ≥ 4 with nothing measured left, no edit applies, edits repeat, or rounds spent
+    gen -> gen : blueprint_check: the rules code can measure\n(language, lengths, repeats, one-bullet slides, filler, takeaways)
+    gen -> sg : SlideCritique (blueprint, measured problems, last round's\napplied/rejected edits, deck numbered down the page)
+    sg --> gen : findings (rule, slide) + scores per area + ≤ 8 edits naming their rule
+    gen -> gen : apply_edits: checked edits change the Draft\n(no new numbers or names, deck language, ≤ 25% dropped,\n≤ 5 bullets a slide, no no-ops)
   end
   gen -> gen : arrange → items per slide (layout capacity, spills to "Title (2)"),\nslide_info on each slide's first item, deck fields on the first
 end
