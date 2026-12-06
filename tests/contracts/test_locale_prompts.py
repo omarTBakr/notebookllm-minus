@@ -30,6 +30,8 @@ GENERATING = {
         "report_outline_prompt",
         "datatable_prompt",
         "datatable_columns_prompt",
+        "slides_prompt",
+        "slides_outline_prompt",
     ),
 }
 

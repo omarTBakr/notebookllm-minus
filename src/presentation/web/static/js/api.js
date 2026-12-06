@@ -160,6 +160,24 @@ export const api = {
 
   readArtifact: (chatId, kind) => request(`/chat/chats/${chatId}/studio/${kind}`),
 
+  // A file, not JSON: the finished slide deck as PowerPoint.
+  // How slides look (themes, geometry, type sizes), shared with the .pptx.
+  slideDesign: (chatId) => request(`/chat/chats/${chatId}/studio/slide_deck/themes`),
+
+  downloadSlideDeck: async (chatId, theme = "") => {
+    const query = theme ? `?theme=${encodeURIComponent(theme)}` : "";
+    const response = await fetch(`/chat/chats/${chatId}/studio/slide_deck/pptx${query}`);
+    if (!response.ok) {
+      signedOut(response);
+      const error = new Error(await detailOf(response));
+      error.status = response.status;
+      throw error;
+    }
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "slide_deck.pptx";
+    return { name, blob: await response.blob() };
+  },
+
   // --- conversation ---
   listMessages: (chatId) => request(`/chat/chats/${chatId}/messages`),
 

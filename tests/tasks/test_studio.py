@@ -766,3 +766,88 @@ async def test_a_failed_column_choice_keeps_the_facts(notebook, fake_db):
     artifact = await fake_db.artifacts().find_artifact("c1", "data_table")
     assert artifact.status == ArtifactStatus.COMPLETE.value
     assert artifact.items and all({"subject", "attribute", "value"} <= set(item) for item in artifact.items)
+
+
+# --- slide decks ----------------------------------------------------------------------
+
+
+class SlidesClient(FakeClient):
+    """FakeClient, plus the deck calls: bullets per batch, one outline, one critique."""
+
+    def __init__(self, outline_fails=False, **kwargs):
+        super().__init__(**kwargs)
+        self.outline_fails = outline_fails
+        self.outline_calls = 0
+
+    async def generate_text(self, prompt, max_tokens=None, temperature=None, **_):
+        if "presentation editor reviewing a slide deck" in prompt:
+            self.review_calls = getattr(self, "review_calls", 0) + 1
+            assert "source: summary of content" in prompt, "the critic must see each bullet's source"
+            scores = dict.fromkeys(("headlines", "focus", "concise", "fidelity", "flow", "takeaways"), 5)
+            return json.dumps({"scores": scores, "edits": [{"op": "retitle", "slide": 1, "text": "Overview, edited"}]})
+
+        if "list of bullets" in prompt:
+            self.outline_calls += 1
+            if self.outline_fails:
+                return "not json"
+            numbers = [int(line.split(".")[0]) for line in prompt.splitlines() if line[:1].isdigit()]
+            # The first bullet is left out on purpose: it must land on the "More" slide.
+            return json.dumps(
+                {
+                    "title": "The deck",
+                    "subtitle": "What the documents cover.",
+                    "slides": [
+                        {"title": "Overview", "members": [n for n in numbers if n % 2 and n != 1] or [3]},
+                        {"title": "Details", "members": [n for n in numbers if not n % 2] or [2]},
+                    ],
+                    "takeaways": ["First takeaway.", "Second takeaway.", "Third takeaway."],
+                }
+            )
+
+        if "bullets for simple summary" in prompt and "### Summary" in prompt:
+            self.generate_calls += 1
+            orders = [int(line.split()[-1]) for line in prompt.splitlines() if line.startswith("### Summary")]
+            return json.dumps(
+                {
+                    "points": [
+                        {"bullet": f"Point {order}.", "chunk_order": order} for order in orders[: self.items_per_call]
+                    ]
+                }
+            )
+
+        return await super().generate_text(prompt, max_tokens=max_tokens, temperature=temperature)
+
+
+async def test_a_slide_deck_puts_every_bullet_on_a_slide(notebook, fake_db):
+    client = await notebook(chunk_count=25, client=SlidesClient())
+
+    await studio._run_generation("c1", ArtifactKind.SLIDE_DECK.value)
+
+    artifact = await fake_db.artifacts().find_artifact("c1", "slide_deck")
+
+    assert artifact.status == ArtifactStatus.COMPLETE.value
+    assert client.outline_calls == 1
+    assert client.review_calls == 1
+    assert len(artifact.items) == 8, "no bullet is lost to the outline"
+    assert not any("source_summary" in item for item in artifact.items), "the reviewer's notes are not stored"
+    slides = [item["slide"] for item in artifact.items]
+    assert slides == sorted(slides, key=["Overview, edited", "Details", "More from your sources"].index)
+    assert artifact.items[0]["slide_info"]["layout"] == "bullets"
+    # The bullet no slide claimed joins a slide from its own document.
+    assert "More from your sources" not in slides
+    assert artifact.items[0]["deck_title"] == "The deck"
+    assert artifact.items[0]["deck_takeaways"] == ["First takeaway.", "Second takeaway.", "Third takeaway."]
+    assert sum("deck_title" in item for item in artifact.items) == 1
+    assert all(item["asset_id"] == "a1" for item in artifact.items)
+
+
+async def test_a_failed_slide_outline_keeps_the_bullets(notebook, fake_db):
+    await notebook(chunk_count=13, client=SlidesClient(outline_fails=True))
+
+    await studio._run_generation("c1", ArtifactKind.SLIDE_DECK.value)
+
+    artifact = await fake_db.artifacts().find_artifact("c1", "slide_deck")
+    assert artifact.status == ArtifactStatus.COMPLETE.value
+    assert len(artifact.items) == 4
+    assert not any("slide" in item for item in artifact.items)
+    assert not any("source_summary" in item for item in artifact.items)

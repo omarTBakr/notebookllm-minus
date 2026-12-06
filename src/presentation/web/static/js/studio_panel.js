@@ -5,7 +5,7 @@ import { $ } from "./dom.js";
 import { takeOverPanel } from "./artifacts.js";
 
 /** Every Studio panel that takes over the column. Opening one hides the rest. */
-export const ARTIFACT_PANELS = ["flashcards", "quiz", "mindmap", "report", "datatable"];
+export const ARTIFACT_PANELS = ["flashcards", "quiz", "mindmap", "report", "datatable", "slides"];
 
 export function showPanel(id) {
   for (const other of ARTIFACT_PANELS) {
@@ -25,9 +25,9 @@ export function hidePanel(id, hasContent) {
   if (empty) empty.hidden = hasContent;
 }
 
-/** Save *text* as a file named *name*: a Blob link, clicked and revoked. */
+/** Save *text* (or a Blob) as a file named *name*: a Blob link, clicked and revoked. */
 export function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  const url = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.download = name;

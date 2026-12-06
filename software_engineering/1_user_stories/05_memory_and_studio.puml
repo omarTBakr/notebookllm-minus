@@ -34,7 +34,23 @@ rectangle "Studio" {
     * Both fill while I read and are arranged once every batch is in.
     * The report copies or downloads as Markdown, the table as CSV (formulas defused).
   ]
+  card US5_4 [
+    **US-5.4  A designed slide deck**
+    As a //reader//, I want presentation slides of my documents,
+    so that I can present or revise the main points at a glance.
+    ----
+    * A cover, an agenda, one slide per topic with a headline that states its point,
+      in a fitting layout (bullets, big number, comparison, quote, figure), then takeaway cards.
+    * Figures from my documents appear on the slides that discuss them.
+    * Every bullet opens its page; the deck fills while I read and is laid out at the end.
+    * A critic scores the deck and its checked edits are applied, at most
+      STUDIO_SLIDES_REVIEW_ROUNDS times; it may not add facts the sources lack.
+    * I pick one of three themes, enlarge or present it full screen, copy it as Markdown,
+      or download a .pptx that looks like what I saw (notes and sources included;
+      Arabic decks read right to left).
+  ]
 }
 US5_1 -[hidden]down- US5_2
 US5_2 -[hidden]down- US5_3
+US5_3 -[hidden]down- US5_4
 @enduml

@@ -30,6 +30,7 @@ from application.services import (
     MindMapService,
     QuizService,
     ReportService,
+    SlideDeckService,
     summarise_chunks,
 )
 from celery_app import SETTINGS, celery_app
@@ -66,6 +67,7 @@ _CONTROLLERS = {
     ArtifactKind.MIND_MAP: MindMapService,
     ArtifactKind.REPORT: ReportService,
     ArtifactKind.DATA_TABLE: DataTableService,
+    ArtifactKind.SLIDE_DECK: SlideDeckService,
 }
 
 

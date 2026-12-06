@@ -216,6 +216,8 @@ POSTPROCESS_NUM_CTX=16384
 # (Ollama only), and an output cap for one call, thinking included.
 STUDIO_NUM_CTX=16384
 STUDIO_MAX_TOKENS=12288
+# Critique rounds for a slide deck (each scores it and applies checked edits; 0 skips, at most 5).
+STUDIO_SLIDES_REVIEW_ROUNDS=3
 # The answering clients' window (answer, planner, sub-answers); Ollama's default
 # 4096 is filled by a grounded prompt. Same as STUDIO_NUM_CTX to avoid reloads.
 CHAT_NUM_CTX=16384

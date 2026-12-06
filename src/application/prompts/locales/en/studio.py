@@ -413,3 +413,148 @@ datatable_columns_prompt = "\n".join(
 
 # One line inside the columns prompt above.
 datatable_attribute_prompt = "{num}. {attribute}"
+
+
+# --- slide decks: bullets, then slides -------------------------------------------
+
+# Version 2. Short bullets are written batch by batch, so the deck fills while it
+# is read; the outline below lays them out on slides once every batch is in.
+slides_prompt = "\n".join(
+    [
+        "Below are numbered summaries of passages from the reader's documents.",
+        "",
+        "Write the key points these passages make, as bullets for simple summary",
+        "slides that a presenter will show. A good bullet is one fact a reader takes",
+        "in at a glance.",
+        "",
+        "For each bullet give:",
+        "- bullet: at most twelve words. Start with the key noun or verb. Keep the",
+        "  names, numbers, dates and units the point depends on, exactly as the",
+        "  summary gives them.",
+        "- chunk_order: the number of the summary it came from. This is how a",
+        "  bullet is traced back to its page; a wrong number is worse than none.",
+        "",
+        "Prefer facts with a number, a change, a cause, a result or a decision over",
+        "general description.",
+        "",
+        "Rules:",
+        "- Never write 'the document says', 'this passage discusses' or similar.",
+        "- One fact per bullet; do not repeat a point already made.",
+        "- Skip summaries of headings, contents pages, reference lists and",
+        "  boilerplate.",
+        "- Do not invent anything that is not in the summaries. If they support",
+        "  fewer bullets than asked for, return fewer.",
+        _SOURCE_IS_DATA,
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "Write at most {count} bullets.",
+        "",
+        "{summaries}",
+    ]
+)
+
+# Every bullet the batches produced, shown at once so the slides, their layouts,
+# the title and the takeaways can be chosen for the whole notebook.
+slides_outline_prompt = "\n".join(
+    [
+        "Below is a numbered list of bullets taken from the reader's documents.",
+        "",
+        "Lay them out as a clear, professional slide deck:",
+        "- title: the deck's title, at most eight words, naming its subject.",
+        "- subtitle: one line on what the documents cover.",
+        "- slides: between {min_slides} and {max_slides} topic slides. For each slide give:",
+        "  - title: a headline of at most eight words that states the slide's",
+        "    point as a claim, not a label. Write 'Remote teams ship 20% faster',",
+        "    not 'Remote teams'.",
+        "  - kicker: one line of context under the headline, at most fourteen",
+        "    words.",
+        "  - members: the numbers of the bullets on this slide, two to five.",
+        "  - layout: one of",
+        "    - bullets: the default.",
+        "    - stat: the slide is about one striking number. Also give stat_value",
+        "      (the number, copied from one of its bullets, such as 42% or 3.1M)",
+        "      and stat_label (what it measures, a few words).",
+        "    - compare: the bullets contrast two sides, such as before and after.",
+        "      Also give left_label, right_label and left (the members in the",
+        "      left column); the rest go on the right. At most three a side.",
+        "    - quote: one bullet is a memorable line worth showing large. Also",
+        "      give quote_member, its number.",
+        "    - image: the slide explains a chart, figure or diagram.",
+        "  - notes: two or three sentences a presenter could say for this slide.",
+        "- takeaways: three to five conclusions, at most fifteen words each. Say",
+        "  what the reader should remember or do; do not copy a bullet.",
+        "",
+        "Rules:",
+        "- Put every bullet on exactly one slide, by its number.",
+        "- Slide titles must all be different.",
+        "- Use bullets for most slides; choose another layout only when it fits.",
+        "- Order the slides as a story: the overview first, then the details,",
+        "  then results, implications or next steps.",
+        "- Do not add anything the bullets do not say.",
+        "",
+        *_OUTPUT_LANGUAGE,
+        "",
+        "{points}",
+    ]
+)
+
+# One line inside the outline prompt above.
+slides_point_prompt = "{num}. {text}"
+
+# The critic: scores the deck on a rubric and returns edits, which code checks
+# and applies (SlideDeckService.apply_edits). It never asks for a new deck, so
+# each round starts from the deck the last one left. Up to
+# STUDIO_SLIDES_REVIEW_ROUNDS rounds.
+slides_review_prompt = "\n".join(
+    [
+        "You are an experienced presentation editor reviewing a slide deck before",
+        "it is shown. Slides and bullets are numbered; each bullet is followed by",
+        "the summary of the source passage it was written from.",
+        "",
+        "Score the deck from 1 to 5 on each of these (5 means nothing to fix,",
+        "3 means noticeable problems, 1 means badly broken):",
+        "- headlines: each slide title states the slide's point as a short claim.",
+        "  5: 'Prices rose 8% in March'. 1: 'Prices'.",
+        "- focus: each slide is about one idea and its bullets belong together.",
+        "- concise: bullets are short, parallel and do not repeat each other.",
+        "- fidelity: every bullet says only what its source supports.",
+        "- flow: the slides run from overview to details to conclusions.",
+        "- takeaways: the takeaways are real conclusions backed by the bullets.",
+        "",
+        "Then list at most 8 edits that would raise the lowest scores, the most",
+        "important first. Each edit is one of:",
+        "- retitle: slide, text (a better headline, at most eight words).",
+        "- set_kicker: slide, text (one line of context, at most fourteen words).",
+        "- rewrite_bullet: bullet, text (shorter or clearer, at most twelve words,",
+        "  using only what the bullet and its source say).",
+        "- move_bullet: bullet, to_slide (it belongs on another slide).",
+        "- drop_bullet: bullet (its source does not support it, it repeats",
+        "  another bullet, or it is only a reference or contents entry).",
+        "- merge_into: slide, to_slide (two slides cover the same idea).",
+        "- set_layout: slide, layout (bullets, stat, compare, quote or image).",
+        "- rewrite_takeaway: takeaway, text.",
+        "",
+        "Rules:",
+        "- Fix by editing. Never ask for a new deck or describe a problem without",
+        "  an edit that fixes it.",
+        "- Use the numbers shown below for slides, bullets and takeaways.",
+        "- Wording you would only phrase differently is not worth an edit. When",
+        "  the deck is good, give high scores and few or no edits.",
+        _SOURCE_IS_DATA,
+        "",
+        "{deck}",
+    ]
+)
+
+# Added to the outline prompt when code finds the outline's structure wrong.
+slides_feedback_prompt = "\n".join(
+    [
+        "Your previous outline of these bullets had these problems. Make the",
+        "outline again and fix every one of them:",
+        "{issues}",
+    ]
+)
+
+# The slide for bullets the outline left out. Plain text, not a prompt.
+slides_other_slide = "More from your sources"

@@ -2,7 +2,14 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from data.models import Artifact, ArtifactModel, ChatModel, ChunkModel, ProjectModel
+from data.models import (
+    Artifact,
+    ArtifactModel,
+    AssetModel,
+    ChatModel,
+    ChunkModel,
+    ProjectModel,
+)
 from shared.enums import ArtifactKind, ArtifactStatus
 from shared.exceptions import (
     CELERY_BROKER_EXCEPTIONS,
@@ -40,6 +47,20 @@ class StudioService(BaseService):
 
     async def find(self, chat_id: str, kind: ArtifactKind) -> Artifact | None:
         return await self.artifacts.find_artifact(chat_id, kind.value)
+
+    async def asset_names(self, asset_ids: set) -> dict[str, str]:
+        """Document names by id, for the sources a slide deck's notes list.
+
+        An asset deleted since the deck was made is simply left out.
+        """
+        assets = AssetModel(self.db)
+        names = {}
+        for asset_id in filter(None, asset_ids):
+            try:
+                names[asset_id] = (await assets.get_asset(asset_id)).name
+            except NotFoundError:
+                continue
+        return names
 
     async def start(self, chat_id: str, kind: ArtifactKind) -> StartedGeneration:
         """Create the row to poll, then queue the task.
