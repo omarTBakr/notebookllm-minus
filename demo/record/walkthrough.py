@@ -822,6 +822,40 @@ def scene_studio(r: Recorder) -> None:
         slides,
         before=slide_language,
     )
+
+    def infographic_language() -> None:
+        page.locator("#infographic-language").wait_for(state="visible", timeout=15_000)
+        r.caption("Studio: an infographic poster, in the language you pick")
+        r.pause(1.5)
+        page.locator('[data-info-lang="en"]').click()
+        # Kept, not cut: the app's logo blinks while the poster is being made.
+        r.caption("Studio: while it works, the app's logo blinks; it goes once the work ends")
+        r.pause(3)
+        r.caption("Studio: blocks fitted by code (stats, a chart, a timeline, steps), every fact cited")
+
+    def infographic() -> None:
+        # The poster scrolls inside its panel; then the deck's themes repaint it.
+        body = page.locator("#infographic-body")
+        for _ in range(3):
+            body.hover()
+            page.mouse.wheel(0, 450)
+            r.pause(1.8)
+        body.evaluate("el => el.scrollTo({top: 0})")
+        r.caption("Studio: the slide deck's themes; downloads as .png or .svg")
+        for theme in ("midnight", "ocean", "paper"):
+            page.locator("#infographic-theme").select_option(theme)
+            r.pause(2)
+        page.locator("#infographic-close").click()
+
+    _studio(
+        r,
+        "#btn-infographic",
+        "infographic",
+        "#infographic-body svg .info-fact",
+        "Studio: an infographic",
+        infographic,
+        before=infographic_language,
+    )
     _studio(r, "#btn-flashcards", "flashcards", "#flashcards-face .flashcard__inner", "Studio: flashcards", flashcards)
     _studio(r, "#btn-quiz", "quiz", "#quiz-body button", "Studio: a quiz, marked as you answer", quiz)
 
