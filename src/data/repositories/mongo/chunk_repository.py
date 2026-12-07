@@ -141,7 +141,7 @@ class MongoChunkRepository(ChunkRepository, BaseModel):
         except PyMongoError as exc:
             raise DbError("Could not write chunk summaries") from exc
 
-    async def count_unsummarised(self, project_id: ObjectId) -> int:
+    async def count_unsummarised(self, project_id: ObjectId, asset_id: str | None = None) -> int:
         """Chunks in this project with no summary yet.
 
         Matches a missing field as well as an empty one: documents written
@@ -149,12 +149,13 @@ class MongoChunkRepository(ChunkRepository, BaseModel):
         every bit as unsummarised as one holding "".
         """
         try:
-            return await self.collection.count_documents(
-                {
-                    "project_id": project_id,
-                    "$or": [{"summary": ""}, {"summary": {"$exists": False}}],
-                }
-            )
+            query = {
+                "project_id": project_id,
+                "$or": [{"summary": ""}, {"summary": {"$exists": False}}],
+            }
+            if asset_id is not None:
+                query["asset_id"] = asset_id
+            return await self.collection.count_documents(query)
         except PyMongoError as exc:
             raise DbError(f"Could not count unsummarised chunks for project {project_id}") from exc
 

@@ -8,7 +8,7 @@ with `TODO` where nothing is decided. When a feature ships, its page moves to
 | Planned | What |
 | --- | --- |
 | [Private Google Sheets and more formats](private_google_sheets_and_more_formats.md) | Read a Google Sheet that is not public, and accept formats beyond PDF, txt, markdown, CSV, XLSX and pictures (docx, pptx, epub, html files). |
-| [Studio: audio overview, slides, video, infographic](studio_audio_slides_video_reports.md) | The Studio tiles that are placeholders today. |
+| [Studio: audio overview, slides, video, infographic](studio_audio_slides_video_reports.md) | The Studio tiles that are placeholders today (only video is left). |
 | [Interface: copy, share, apps, sort](ui_copy_share_apps_sort.md) | Sharing a notebook, sorting and filtering sources and notebooks, and the remaining toolbar actions. |
 | [OCR: several pages per call](ocr_batch_pages_per_call.md) | Send several pages to the OCR or correction model in one call. |
 | [Arabic re-read in batched ingest](arabic_reread_in_batched_ingest.md) | Re-read pages whose Arabic text is present but badly spaced with an OCR engine or qalam, per page and only when broken. |

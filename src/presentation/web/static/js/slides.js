@@ -18,7 +18,8 @@ import { api } from "./api.js";
 import { citable, cite, generate, resume } from "./artifacts.js";
 import { download, hidePanel, showPanel } from "./studio_panel.js";
 import { deckMarkdown, deckShape, isRtl, mirror, takeawayCards } from "./studio_export.js";
-import { currentLang, t } from "./i18n.js";
+import { t } from "./i18n.js";
+import { languageQuestion } from "./studio_language.js";
 import { toast } from "./soon.js";
 import { state } from "./state.js";
 
@@ -31,6 +32,7 @@ let status = "";
 let at = 0;
 let design = null;
 let designing = null;
+let question = null;
 
 export function bindSlides() {
   $("btn-slides")?.addEventListener("click", async () => {
@@ -39,14 +41,14 @@ export function bindSlides() {
     if (!existing) askLanguage();
   });
 
-  for (const button of document.querySelectorAll("[data-slide-lang]")) {
-    button.addEventListener("click", () => {
-      const language = button.dataset.slideLang;
-      localStorage.setItem(LANG_KEY, language);
-      choosing(false);
-      generate(KIND, { onItems: setItems, onStatus: setStatus, language });
-    });
-  }
+  question = languageQuestion({
+    panel: "slides",
+    ask: "slides-language",
+    attr: "slide-lang",
+    key: LANG_KEY,
+    choosingClass: "slides--choosing",
+    onPick: (language) => generate(KIND, { onItems: setItems, onStatus: setStatus, language }),
+  });
 
   $("slides-close")?.addEventListener("click", () => hidePanel("slides", items.length > 0));
 
@@ -131,22 +133,11 @@ function askLanguage() {
   items = [];
   at = 0;
   render();
-  const last = localStorage.getItem(LANG_KEY) || currentLang();
-  for (const button of document.querySelectorAll("[data-slide-lang]")) {
-    button.classList.toggle("is-picked", button.dataset.slideLang === last);
-  }
-  choosing(true);
-}
-
-function choosing(on) {
-  $("slides")?.classList.toggle("slides--choosing", on);
-  const ask = $("slides-language");
-  if (ask) ask.hidden = !on;
-  if (on) ask?.querySelector(".is-picked")?.focus();
+  question?.ask();
 }
 
 function open() {
-  choosing(false);
+  question?.hide();
   showPanel("slides");
   render();
 }
@@ -286,6 +277,7 @@ function render() {
 
   if (note) {
     note.textContent = status === "generating" ? (items.length ? t("studioStillAdding") : t("studioWorking")) : "";
+    note.classList.toggle("busy", status === "generating");
     note.hidden = !note.textContent;
   }
 

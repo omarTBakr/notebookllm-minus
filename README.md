@@ -15,7 +15,7 @@
 **▶ [Watch the walkthrough](demo/walkthrough.gif)** ([full-quality video](demo/walkthrough.mp4)) — a spoken
 conversation with a notebook, cited answers that open the exact page, row, slide or moment, answers grounded in the
 web, pictures and video as sources, the guardrails switch, the observability dashboards inside the app, and Studio's
-mind map, briefing report, data table, slide deck, flashcards and quiz. ([Jump to the demo](#demo))
+mind map, briefing report, data table, slide deck, infographic, flashcards and quiz. ([Jump to the demo](#demo))
 
 Add documents or links (PDF, Word, PowerPoint, epub, spreadsheets, pictures, articles, YouTube videos, public
 Google Sheets), ask questions by typing or by talking, and get answers grounded in *those* sources — and, if you
@@ -33,7 +33,7 @@ are discovered from what is actually installed and reachable, never pinned in co
 
 ## Demo
 
-![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search set to Auto in chat settings, a "Searching the web" pill while the model searches, and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, a designed slide deck in the language picked for it, enlarged and repainted in three themes, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
+![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search set to Auto in chat settings, a "Searching the web" pill while the model searches, and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, a designed slide deck in the language picked for it, enlarged and repainted in three themes, an infographic poster made while the app's logo blinks, scrolled and repainted in the same themes, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
 
 Recorded end to end against the running stack (chat model `gemma4:e4b` on local Ollama), in the light theme, with
 small sources only. All waiting is cut out — indexing, Studio generating, and everything between sending a question
@@ -57,7 +57,7 @@ and its first words — while each answer is kept streaming in at normal speed. 
    Langfuse traces of this notebook's answers, Flower's task history and RabbitMQ's queues, inside the app.
 7. **Agentic research** — a two-part question is planned, researched part by part and combined.
 8. **Memory and models** — `/memory` stores a preference used in later answers; each notebook picks its own models.
-9. **Studio** — a mind map, a briefing report, a data table, a slide deck (its language picked, then enlarged and shown in its three themes), flashcards and a quiz, each item traceable to its source.
+9. **Studio** — a mind map, a briefing report, a data table, a slide deck (its language picked, then enlarged and shown in its three themes), an infographic poster (its language picked, the app's logo blinking while it is made, then scrolled and shown in the same themes), flashcards and a quiz, each item traceable to its source.
 10. **Theme and Arabic interface** — the dark theme, and Arabic with a right-to-left layout.
 
 A reader's path through it — what [the architecture page](docs/architecture.md) breaks into requests,
@@ -75,7 +75,7 @@ flowchart TD
     web["Optionally ground it in the web<br/>(SearXNG or Tavily), cited as links"]
     spoken["Spoken back a sentence at a time,<br/>when asked aloud"]
     studio["Generate a Studio set"]
-    cards["Mind map, briefing report, data table,<br/>slide deck, flashcards or a quiz, from the same chunks"]
+    cards["Mind map, briefing report, data table,<br/>slide deck, infographic, flashcards or a quiz, from the same chunks"]
     memory["Type /memory I prefer short answers"]
     remember["Folded into every answer after"]
 
@@ -127,7 +127,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Reranking | A multilingual cross-encoder keeps the best passages; without it (or if it fails), passages keep their vector order and pictures follow | [09](docs/features/09_reranking.md) |
 | Guardrails | A guard model checks the question and the streamed answer, micro-batched on Celery; one switch in chat settings turns them on or off for everyone | [10](docs/features/10_guardrails.md) |
 | Memory | `/memory …` stores a fact about the user, folded into every later answer | [11](docs/features/11_memory.md) |
-| Studio | Mind map, flashcards, quiz, briefing report, data table and designed slide decks (in English or Arabic, whatever the sources are in; themes, layouts, figures from the sources; judged against a blueprint and edited before you see them; presentable full screen and downloadable as a matching `.pptx`) from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
+| Studio | Mind map, flashcards, quiz, briefing report, data table and designed slide decks (in English or Arabic, whatever the sources are in; themes, layouts, figures from the sources; judged against a blueprint and edited before you see them; presentable full screen and downloadable as a matching `.pptx`), and an infographic poster (stats, charts measured from the sources' numbers, timelines, steps and comparisons, downloadable as `.png` or `.svg`) from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
 | Observability | Langfuse traces, Prometheus, Grafana, Flower, structured logs; all opened inside the app from one Visualization button | [13](docs/features/13_observability.md) |
 | Pictures as sources | Figures and uploaded pictures are captioned, embedded and cited; figures travel with their text | [14](docs/features/14_multimodal_retrieval.md) |
 | Deployment | Docker Compose; `main` deploys when the suite is green | [15](docs/features/15_deployment.md) |
@@ -136,7 +136,25 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Web-search grounding | Web search as a tool: on Auto the model searches when a question needs it (Off / Auto / Always), shows "Searching the web…" while it does, and cites the pages (self-hosted SearXNG or Tavily) as links | [18](docs/features/18_web_search_grounding.md) |
 | Voice conversation | Talk to a notebook in Arabic or English and hear the answer while it is written; barge-in, a model and voice picker, all local (Whisper with an Arabic-dialect model, tiny-voca, Piper, Kokoro) | [19](docs/features/19_voice_conversation.md) |
 
-**Not yet:** private Google Sheets, and the video and infographic tiles in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
+**Not yet:** private Google Sheets, and the video tile in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
+
+## Releases
+
+What each release added, newest first. The full notes (fixes, upgrade steps, known limits) are on each release's page.
+
+| Release | Date | Highlights |
+| --- | --- | --- |
+| [V10.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V10.0) | 2026-12-07 | Studio infographic (a tall poster in the deck's themes, `.png` and `.svg` downloads); each document's digest made once at ingest, so every Studio tile reads key points instead of every chunk; the app's logo blinks wherever something is still working. |
+| [V9.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V9.0) | 2026-12-06 | Pick the slide deck's language (English or Arabic, whatever the sources are in); the deck's critic judges against a 14-rule blueprint, with code measuring the rules it can. |
+| [V8.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V8.0) | 2026-12-06 | Studio slide deck: real 16:9 slides in three themes, nine layouts, figures from your own documents, a `.pptx` download that matches the screen, and a critic whose edits code checks before applying. |
+| [V7.1](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V7.1) | 2026-12-05 | Web search becomes a tool the model decides to use: Off / Auto / Always per notebook, with a "Searching the web for …" pill. |
+| [V7.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V7.0) | 2026-12-04 | A new end-to-end walkthrough video; answers name their language, so an Arabic question after English turns is answered in Arabic. |
+| [V6.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V6.0) | 2026-12-04 | Talk to a notebook in Arabic and English (local Whisper and Piper/Kokoro voices); answers grounded in the web (SearXNG or Tavily); Studio reports and data tables; Word, PowerPoint, epub and HTML sources. |
+| [V5.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V5.0) | 2026-11-12 | Accounts with per-user isolation, agentic answering (plan, research part by part, combine), reranking, guardrails, Langfuse tracing, searchable and citable pictures, Ragas evaluation and Locust load tests. |
+| [V4.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V4.0) | 2026-10-03 | Links as sources (online PDFs, articles, YouTube, Google Sheets), spreadsheets row by row, Studio (mind map, flashcards, quiz), OpenRouter, and a three-tier code layout. |
+| [V3.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V3.0) | 2026-09-04 | Ingestion moves to Celery workers with a progress bar, recorded task runs, a sweep for abandoned runs, Flower, and one copy of a document per notebook. |
+| [V2.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V2.0) | 2026-08-25 | PostgreSQL + pgvector as a first-class backend with Alembic migrations; uploads no longer freeze the app; sentence-aware chunking. |
+| [V1.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V1.0) | 2026-08-22 | The RAG core: upload, ask, get cited answers; local-first with Ollama and swappable providers; a bilingual web UI; live reasoning and streaming. |
 
 ## Configuration
 

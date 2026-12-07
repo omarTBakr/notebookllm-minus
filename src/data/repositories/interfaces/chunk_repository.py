@@ -46,8 +46,11 @@ class ChunkRepository(ABC):
         """
 
     @abstractmethod
-    async def count_unsummarised(self, project_id: str) -> int:
-        """How many of a project's chunks have no summary yet.
+    async def count_unsummarised(self, project_id: str, asset_id: str | None = None) -> int:
+        """How many of a project's chunks (or one document's) have no summary yet.
+
+        Scoped to one document, it is what tells a summary batch it was the
+        last, and so the one to build the document's digest.
 
         The denominator for progress, and the check that decides whether
         generation has any summarising left to do at all.

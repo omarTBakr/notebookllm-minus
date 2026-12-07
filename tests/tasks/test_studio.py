@@ -31,6 +31,7 @@ class FakeClient:
         self.summaries_returned = summaries_returned
         self.summarise_calls = 0
         self.generate_calls = 0
+        self.digest_calls = 0
         self.orders_seen: list[list[int]] = []
 
     async def generate_text(self, prompt, max_tokens=None, temperature=None, **_):
@@ -57,6 +58,13 @@ class FakeClient:
                     ]
                 }
             )
+
+        if "Write the key points of this part of the document" in prompt:
+            # A digest window: every other summary, up to the count asked for.
+            self.digest_calls += 1
+            count = int(prompt.split("Write at most ")[1].split()[0])
+            numbers = [int(line.split()[-1]) for line in prompt.splitlines() if line.startswith("### Summary")]
+            return json.dumps({"points": [{"text": f"key point {n}", "chunk_order": n} for n in numbers[::2][:count]]})
 
         self.generate_calls += 1
         orders = [int(line.split()[-1]) for line in prompt.splitlines() if line.startswith("### Summary")]
@@ -140,23 +148,20 @@ class _Factory:
         return self._db
 
 
-async def test_items_appear_before_the_whole_book_is_processed(notebook, fake_db):
-    """The reason this is a streaming loop and not summarise-then-generate.
-
-    With 25 chunks the set is written four times, so a reader sees cards long
-    before the last chunk is reached. Summarising everything first would be
-    minutes of blank screen.
-
-    The batches are 3, 10, 10, 2: the first is deliberately small so the first
-    cards arrive in seconds rather than after ten summaries and a generation
-    call. Ten is the steady-state size once something is on screen.
+async def test_items_appear_batch_by_batch_from_the_digest(notebook, fake_db):
+    """A document without a digest is summarised (ten chunks a call) and
+    digested first; a 25-chunk document is under DIGEST_POINTS, so its
+    summaries are its digest and no digest call is made. The set is then
+    written four times, batches of 3, 10, 10, 2: the first is deliberately
+    small so the first cards arrive in seconds.
     """
     client = await notebook(chunk_count=25)
 
-    await studio._run_generation("c1", ArtifactKind.FLASHCARDS.value)
+    result = await studio._run_generation("c1", ArtifactKind.FLASHCARDS.value)
 
     assert client.generate_calls == 4
-    assert client.summarise_calls == 4
+    assert client.summarise_calls == 3
+    assert result["digests_built"] == 1 and result["digest_points"] == 25
 
     artifact = await fake_db.artifacts().find_artifact("c1", "flashcards")
     assert artifact.status == ArtifactStatus.COMPLETE.value
@@ -164,13 +169,14 @@ async def test_items_appear_before_the_whole_book_is_processed(notebook, fake_db
 
 
 async def test_a_second_run_does_no_summarising(notebook, fake_db):
-    """Summaries are written back onto the chunks, so the expensive half is
-    paid once per notebook rather than once per deck."""
+    """Summaries are written back onto the chunks and the digest is stored, so
+    the expensive half is paid once per notebook rather than once per deck."""
     first = await notebook(chunk_count=20)
-    await studio._run_generation("c1", ArtifactKind.FLASHCARDS.value)
+    first_run = await studio._run_generation("c1", ArtifactKind.FLASHCARDS.value)
 
-    # Batches of 3, 10, 7 -- the first is small on purpose, see FIRST_BATCH.
-    assert first.summarise_calls == 3
+    # Ten chunks a summarising call.
+    assert first.summarise_calls == 2
+    assert first_run["digests_built"] == 1
 
     second = FakeClient()
     await notebook(chunk_count=0, client=second)
@@ -179,6 +185,52 @@ async def test_a_second_run_does_no_summarising(notebook, fake_db):
 
     assert second.summarise_calls == 0, "summaries should have been reused"
     assert second.generate_calls == 3, "but items still had to be generated"
+    assert second_run_digests(fake_db) == 1
+
+
+def second_run_digests(fake_db):
+    return len(fake_db.digests().items)
+
+
+async def test_a_long_document_is_generated_from_its_digest(notebook, fake_db):
+    """120 chunks: three digest windows of 40, about DIGEST_POINTS (40) points,
+    and the tile is generated from those points -- 3, 10, 10, 10, 7 -- rather
+    than from 120 summaries. A second tile reuses the stored digest."""
+    client = await notebook(chunk_count=120)
+
+    result = await studio._run_generation("c1", ArtifactKind.FLASHCARDS.value)
+
+    assert client.digest_calls == 3
+    assert result["digest_points"] == 40
+    assert client.generate_calls == 5
+    cited = {item["chunk_order"] for item in (await fake_db.artifacts().find_artifact("c1", "flashcards")).items}
+    assert cited and all(order % 2 == 0 for order in cited), "every card cites the chunk its point came from"
+
+    again = FakeClient()
+    await notebook(chunk_count=0, client=again)
+    second = await studio._run_generation("c1", ArtifactKind.QUIZ.value)
+    assert again.digest_calls == 0 and again.summarise_calls == 0
+    assert second["digests_built"] == 0 and second["digest_points"] == 40
+
+
+async def test_a_stale_digest_is_made_again(notebook, fake_db):
+    from data.models.digest import DigestStatus, DocumentDigest
+
+    await notebook(chunk_count=12)
+    await fake_db.digests().save(
+        DocumentDigest(
+            asset_id="a1",
+            project_id="c1",
+            chunk_count=5,
+            status=DigestStatus.READY,
+            points=[{"text": "old", "chunk_order": 0}],
+        )
+    )
+
+    result = await studio._run_generation("c1", ArtifactKind.FLASHCARDS.value)
+
+    assert result["digests_built"] == 1
+    assert (await fake_db.digests().get("a1")).chunk_count == 12
 
 
 async def test_regenerating_replaces_rather_than_accumulates(notebook, fake_db):
@@ -868,3 +920,83 @@ async def test_a_failed_slide_outline_keeps_the_bullets(notebook, fake_db):
     assert len(artifact.items) == 4
     assert not any("slide" in item for item in artifact.items)
     assert not any("source_summary" in item for item in artifact.items)
+
+
+# --- infographics ----------------------------------------------------------------------
+
+
+class InfographicClient(FakeClient):
+    """FakeClient, plus the poster calls: facts per batch, then one outline."""
+
+    def __init__(self, **kwargs):
+        super().__init__(items_per_call=6, **kwargs)
+        self.outline_calls = 0
+
+    async def generate_text(self, prompt, max_tokens=None, temperature=None, **_):
+        if "Lay them out as one infographic poster" in prompt:
+            self.outline_calls += 1
+            numbers = [int(line.split(".")[0]) for line in prompt.splitlines() if line[:1].isdigit()]
+            stats = [n for n in numbers if n % 2][:3]
+            return json.dumps(
+                {
+                    "title": "Shares across the notebook",
+                    "subtitle": "What the documents cover",
+                    "takeaway": "Shares differ by chunk",
+                    "blocks": [
+                        {
+                            "type": "chart",
+                            "heading": "Shares",
+                            "members": stats,
+                            "left_label": "",
+                            "right_label": "",
+                            "left_members": [],
+                        },
+                        {
+                            "type": "steps",
+                            "heading": "Steps",
+                            "members": [n for n in numbers if not n % 2][:3],
+                            "left_label": "",
+                            "right_label": "",
+                            "left_members": [],
+                        },
+                    ],
+                }
+            )
+
+        if "infographic" in prompt and "### Summary" in prompt:
+            self.generate_calls += 1
+            orders = [int(line.split()[-1]) for line in prompt.splitlines() if line.startswith("### Summary")]
+            return json.dumps(
+                {
+                    "facts": [
+                        {
+                            "text": f"Share of part {order} is {order}%",
+                            "kind": "stat",
+                            "value": f"{order}%",
+                            "label": "share",
+                            "date": "",
+                            "chunk_order": order,
+                        }
+                        for order in orders[: self.items_per_call]
+                    ]
+                }
+            )
+
+        return await super().generate_text(prompt, max_tokens=max_tokens, temperature=temperature)
+
+
+async def test_an_infographic_lays_its_facts_out_in_blocks(notebook, fake_db):
+    client = await notebook(chunk_count=13, client=InfographicClient())
+
+    await studio._run_generation("c1", ArtifactKind.INFOGRAPHIC.value)
+
+    artifact = await fake_db.artifacts().find_artifact("c1", "infographic")
+
+    assert artifact.status == ArtifactStatus.COMPLETE.value
+    assert client.outline_calls == 1, "a clean outline is not sent back"
+    first = artifact.items[0]
+    assert first["info_title"] == "Shares across the notebook"
+    assert [b["type"] for b in first["info_blocks"]][:2] == ["chart", "steps"]
+    chart = [item for item in artifact.items if item["block_type"] == "chart"]
+    assert len(chart) == 3 and all(item["unit"] == "percent" for item in chart)
+    assert all(item["asset_id"] == "a1" for item in artifact.items)

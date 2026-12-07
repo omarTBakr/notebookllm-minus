@@ -7,6 +7,7 @@ class DatabaseCollection(str, Enum):
     ASSETS = "assets"
     TASK_EXECUTIONS = "task_executions"
     ARTIFACTS = "artifacts"
+    ASSET_DIGESTS = "asset_digests"
     # Scratch, for the length of one ingestion: parsed pages waiting for
     # the rest of their document. Deleted once it is chunked.
     INGEST_BATCHES = "ingest_batches"

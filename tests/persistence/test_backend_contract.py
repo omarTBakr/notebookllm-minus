@@ -67,6 +67,7 @@ def own_methods(cls):
 # legitimately differ.
 PAIRS = [
     ("artifact", "MongoArtifactRepository", "PostgresArtifactRepository"),
+    ("digest", "MongoDigestRepository", "PostgresDigestRepository"),
     ("asset", "MongoAssetRepository", "PostgresAssetRepository"),
     ("auth_session", "MongoAuthSessionRepository", "PostgresAuthSessionRepository"),
     ("chunk", "MongoChunkRepository", "PostgresChunkRepository"),

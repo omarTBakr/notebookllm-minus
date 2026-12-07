@@ -26,6 +26,7 @@ class ArtifactKind(StrEnum):
     REPORT = "report"
     DATA_TABLE = "data_table"
     SLIDE_DECK = "slide_deck"
+    INFOGRAPHIC = "infographic"
 
 
 class ArtifactStatus(StrEnum):

@@ -922,6 +922,7 @@ async function ingestWithProgress(label, badge, start) {
   const name = document.createElement("span");
   name.className = "source__name";
   name.textContent = `${label} — ${t("indexing")}`;
+  name.classList.add("busy");
 
   // Under the row, not beside it: the panel is narrow and the bar has to be
   // able to span the whole width to read as a proportion at all.

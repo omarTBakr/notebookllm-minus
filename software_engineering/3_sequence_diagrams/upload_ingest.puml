@@ -48,7 +48,12 @@ qp -> asm : chunk pages in order
 asm -> db : chunks
 asm -> qpp : summarise_chunks_task
 asm -> qi : index_project_task
-qpp -> summ : one-line chunk summaries (for Studio)
+qpp -> summ : one-line chunk summaries (for Studio), a batch per message
+opt this batch left the document fully summarised
+  summ -> db : claim the digest (insert if absent: one batch wins)
+  summ -> summ : build_digest: ≤ DIGEST_POINTS chunks keep their summaries;\nlonger documents, windows of 40 → key points citing their chunks
+  summ -> db : asset_digests (ready)
+end
 qi -> idx : embed chunks
 idx -> emb : embed batches
 idx -> db : upsert vectors (uuid5(asset, chunk_order))

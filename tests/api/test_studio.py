@@ -109,6 +109,13 @@ async def test_a_slide_deck_is_queued_in_the_language_asked_for(client, indexed,
     assert queued == [["c1", "slide_deck", "ar"]]
 
 
+async def test_an_infographic_is_queued_in_the_language_asked_for(client, indexed, queued):
+    response = await client.post("/chat/chats/c1/studio/infographic?language=ar")
+
+    assert response.status_code == 202, response.text
+    assert queued == [["c1", "infographic", "ar"]]
+
+
 async def test_a_language_studio_cannot_write_in_is_refused(client, indexed, queued):
     response = await client.post("/chat/chats/c1/studio/slide_deck?language=fr")
 
@@ -144,7 +151,7 @@ async def test_an_unbuilt_studio_tile_cannot_be_started_by_url(client, seed, que
     """The Studio panel shows nine tiles and five have generators. ArtifactKind
     holds only what can actually run, so guessing a name in a URL is a 400
     naming the alternatives rather than a queued task nothing will consume."""
-    response = await client.post("/chat/chats/c1/studio/infographic")
+    response = await client.post("/chat/chats/c1/studio/video")
 
     assert response.status_code == 400
     assert "flashcards" in response.json()["detail"]
@@ -229,12 +236,12 @@ async def test_reading_one_kind_does_not_return_the_other(client, seed, fake_db)
 
 
 async def test_an_unknown_kind_is_refused_on_read_too(client, seed):
-    response = await client.get("/chat/chats/c1/studio/infographic")
+    response = await client.get("/chat/chats/c1/studio/video")
 
     assert response.status_code == 400
 
 
-@pytest.mark.parametrize("kind", ["report", "data_table", "slide_deck"])
+@pytest.mark.parametrize("kind", ["report", "data_table", "slide_deck", "infographic"])
 async def test_reports_and_data_tables_can_be_started(client, indexed, queued, kind):
     response = await client.post(f"/chat/chats/c1/studio/{kind}")
 

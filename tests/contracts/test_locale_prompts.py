@@ -22,6 +22,7 @@ ANSWERING = {
 GENERATING = {
     "studio": (
         "summarise_prompt",
+        "digest_prompt",
         "flashcards_prompt",
         "quiz_prompt",
         "mindmap_prompt",
@@ -32,6 +33,8 @@ GENERATING = {
         "datatable_columns_prompt",
         "slides_prompt",
         "slides_outline_prompt",
+        "infographic_prompt",
+        "infographic_outline_prompt",
     ),
 }
 

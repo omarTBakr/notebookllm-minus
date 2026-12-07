@@ -5,7 +5,7 @@ import { $ } from "./dom.js";
 import { takeOverPanel } from "./artifacts.js";
 
 /** Every Studio panel that takes over the column. Opening one hides the rest. */
-export const ARTIFACT_PANELS = ["flashcards", "quiz", "mindmap", "report", "datatable", "slides"];
+export const ARTIFACT_PANELS = ["flashcards", "quiz", "mindmap", "report", "datatable", "slides", "infographic"];
 
 export function showPanel(id) {
   for (const other of ARTIFACT_PANELS) {

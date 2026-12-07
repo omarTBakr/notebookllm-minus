@@ -341,6 +341,7 @@ function thinkingPanel() {
 
   const summary = document.createElement("summary");
   summary.textContent = t("thinking");
+  summary.classList.add("busy");
 
   const body = document.createElement("div");
   body.className = "thinking__body md";
@@ -385,6 +386,7 @@ function researchPanel(queries) {
 
   const summary = document.createElement("summary");
   summary.textContent = `${t("researching")}…`;
+  summary.classList.add("busy");
 
   const list = document.createElement("ol");
   list.className = "research__parts";
@@ -404,6 +406,7 @@ function researchPanel(queries) {
     writing() { summary.textContent = t("writingAnswer"); },
     fold() {
       details.open = false;
+      summary.classList.remove("busy");
       summary.textContent = t("researchedParts").replace("{n}", String(items.length));
     },
   };
@@ -590,6 +593,7 @@ export async function answerTurn(
         if (thinking && thinking.details.open) {
           thinking.render.flush();
           thinking.details.open = false;
+          thinking.summary.classList.remove("busy");
           thinking.summary.textContent =
             `${t("thoughtFor")} ${reasoning.length} ${t("chars")}`;
         }
@@ -643,6 +647,8 @@ export async function answerTurn(
       thinking.details.open = false;
     }
     answer.body.classList.remove("is-streaming");
+    // Whatever was still marked as working has stopped, answered or not.
+    for (const busy of answer.wrap.querySelectorAll(".busy")) busy.classList.remove("busy");
     state.streaming = false;
     scrollToEnd();
     onDone?.({ grounded });

@@ -3,6 +3,8 @@ from .artifact import (
     ChunkSummary,
     Flashcard,
     FlashcardSet,
+    InfoFactSet,
+    InfographicOutline,
     MindMapBranch,
     MindMapNode,
     MindMapNodeSet,
@@ -22,6 +24,7 @@ from .artifact import (
 from .asset import Asset
 from .conversation import AuthSession, Chat, Message, PersonalUserInfo, Session, User
 from .data_chunk import DataChunk
+from .digest import DigestPointSet, DigestStatus, DocumentDigest
 from .ingest import IngestBatch, IngestRun
 from .project import Project
 from .task_execution import TaskExecution, summarize_result
@@ -30,6 +33,11 @@ from .task_execution import TaskExecution, summarize_result
 def ArtifactModel(db):
     """Study material generated from a notebook's documents."""
     return db.artifacts()
+
+
+def DigestModel(db):
+    """Each document's digest: its key points, made once, read by Studio."""
+    return db.digests()
 
 
 def AssetModel(db):
@@ -73,6 +81,10 @@ __all__ = [
     "AuthSession",
     "ArtifactModel",
     "AssetModel",
+    "DigestModel",
+    "DigestPointSet",
+    "DigestStatus",
+    "DocumentDigest",
     "ChunkModel",
     "ChatModel",
     "MessageModel",
@@ -97,6 +109,8 @@ __all__ = [
     "Project",
     "QuizQuestion",
     "QuizSet",
+    "InfoFactSet",
+    "InfographicOutline",
     "ReportOutline",
     "ReportPointSet",
     "SlideOutline",

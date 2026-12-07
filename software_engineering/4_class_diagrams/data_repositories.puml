@@ -10,7 +10,7 @@ abstract class DbProvider {
   +setup_indexes()
   +users() / sessions() / chats() / messages()
   +projects() / assets() / chunks() / tasks()
-  +artifacts() / ingest_batches()
+  +artifacts() / digests() / ingest_batches()
   +vectors(): VectorRepository
   +personal_user_info()
 }
@@ -31,7 +31,7 @@ class PostgresVectorRepository
 VectorRepository <|.. QdrantVectorRepository
 VectorRepository <|.. PostgresVectorRepository
 
-interface "XRepository\n(User, Session, Chat, Message,\nProject, Asset, Chunk, Task,\nArtifact, IngestBatch, PersonalUserInfo,\nAppSettings)" as XRepo
+interface "XRepository\n(User, Session, Chat, Message,\nProject, Asset, Chunk, Task,\nArtifact, Digest, IngestBatch, PersonalUserInfo,\nAppSettings)" as XRepo
 class "MongoXRepository" as MongoX
 class "PostgresXRepository\n(+ PostgresBaseRepository,\nSQLAlchemy *Row, Alembic)" as PgX
 XRepo <|.. MongoX
@@ -60,6 +60,13 @@ package "models (Pydantic)" {
   class IngestBatch
   class IngestRun
   class Artifact
+  class DocumentDigest {
+    asset_id (unique), project_id
+    language, chunk_count, status
+    points: {text, chunk_order,
+    chunk_kind, linked_image}[]
+    +ready_for(chunk_count)
+  }
   class "QuizSet / FlashcardSet /\nMindMapOutline / SummarySet /\nReportPointSet / ReportOutline /\nTableFactSet / TableColumns" as ArtifactContent
 }
 User "1" -- "*" Session
@@ -67,6 +74,7 @@ Session "1" -- "*" Chat
 Chat "1" -- "*" Message
 Chat "1" -- "*" Asset
 Asset "1" -- "*" DataChunk
+Asset "1" -- "0..1" DocumentDigest : made once from\nits chunk summaries
 Chat "1" -- "*" Artifact
 Artifact --> ArtifactContent
 XRepo ..> User

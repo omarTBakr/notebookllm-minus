@@ -143,6 +143,22 @@ class "slide_theme" as SlideTheme <<module>> {
   +GEOMETRY, FONT_PT, CAPACITY, LABELS
   +design(): served to the viewer
 }
+class InfographicService {
+  +items_per_batch = 6
+  +finalize(): outline → fit_blocks → check_poster\n  → (repair once, keep the better) → settle → arrange
+}
+class "DigestService" as Digest <<module>> {
+  +build_digest(client, parser, chunks, target=DIGEST_POINTS): points
+  +as_chunks(points, asset_id): PointChunk[]
+  +shares(total, target), evenly(window, count)
+}
+Digest ..> Summary : reads the chunk summaries
+class "text_checks" as TextChecks <<module>> {
+  +number_values(text), new_numbers(new, context)
+  +wrong_language(text, language), unit_of(text)
+}
+SlideDeckService ..> TextChecks : edit guards, blueprint
+InfographicService ..> TextChecks : poster checks, chart units
 SlideDeckService ..> Pptx : same item shape
 SlideDeckService ..> SlideTheme : layout capacity
 Pptx ..> SlideTheme : draws from
@@ -201,6 +217,7 @@ ArtifactService <|-- MindMapService
 ArtifactService <|-- ReportService
 ArtifactService <|-- DataTableService
 ArtifactService <|-- SlideDeckService
+ArtifactService <|-- InfographicService
 
 ChatService --> QueryPlanner
 ChatService --> AnswerLanguage : names the answer's language

@@ -32,6 +32,7 @@ from celery_app import SETTINGS, celery_app
 from data.models import (
     AssetModel,
     ChunkModel,
+    DigestModel,
     IngestBatchModel,
     IngestRun,
     Project,
@@ -131,6 +132,8 @@ async def plan_ingestion(project_id: str, request_data: dict, db, recorder=None)
     for asset in assets:
         if request_data.get("reset"):
             removed = await chunk_model.delete_chunks_for_asset(project_object_id, asset.asset_id)
+            # The digest was made from those chunks.
+            await DigestModel(db).delete_for_asset(asset.asset_id)
             await project_model.remove_chunk_ids(project_id, removed)
 
             if removed:

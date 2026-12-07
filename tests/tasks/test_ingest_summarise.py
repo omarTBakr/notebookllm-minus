@@ -158,6 +158,47 @@ async def test_a_skipped_chunk_stays_unsummarised_not_mislabelled(fake_db, docum
 # --- publishing ------------------------------------------------------------------
 
 
+async def test_only_the_last_batch_builds_the_digest(fake_db, document):
+    """The batches of one document finish in any order; the one that leaves
+    nothing unsummarised claims the digest and builds it. 25 chunks is under
+    DIGEST_POINTS, so the digest is the summaries themselves."""
+    await document()
+    client = FakeClient()
+
+    await _run(fake_db, client, 0, 10)
+    await _run(fake_db, client, 20, 25)
+    assert await fake_db.digests().get("a1") is None, "chunks 10-19 are still unsummarised"
+
+    await _run(fake_db, client, 10, 20)
+
+    digest = await fake_db.digests().get("a1")
+    assert digest.status == "ready" and digest.chunk_count == 25 and digest.project_id == "c1"
+    assert [p["chunk_order"] for p in digest.points] == list(range(25))
+    assert digest.points[3]["text"] == "summary of content 3"
+    assert client.calls == 3, "no digest call for a short document"
+
+
+async def test_a_digest_already_claimed_is_not_built_twice(fake_db, document):
+    await document(chunk_count=10)
+    await fake_db.digests().claim("a1", "c1")
+
+    await _run(fake_db, FakeClient(), 0, 10)
+
+    assert (await fake_db.digests().get("a1")).status == "building", "the other batch is building it"
+
+
+async def test_a_failed_digest_drops_its_claim_for_studio(fake_db, document, monkeypatch):
+    await document(chunk_count=10)
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("the model is down")
+
+    monkeypatch.setattr(summarise, "build_digest", broken)
+    await _run(fake_db, FakeClient(), 0, 10)
+
+    assert await fake_db.digests().get("a1") is None
+
+
 def test_the_batches_tile_the_document(monkeypatch):
     """No gap and no overlap: a gap is a chunk Studio has to summarise later,
     an overlap is a call paid for twice."""

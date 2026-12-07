@@ -17,6 +17,7 @@ from ..interfaces.asset_repository import AssetRepository
 from ..interfaces.auth_session_repository import AuthSessionRepository
 from ..interfaces.chat_repository import ChatRepository
 from ..interfaces.chunk_repository import ChunkRepository
+from ..interfaces.digest_repository import DigestRepository
 from ..interfaces.ingest_batch_repository import IngestBatchRepository
 from ..interfaces.message_repository import MessageRepository
 from ..interfaces.project_repository import ProjectRepository
@@ -31,6 +32,7 @@ from .asset_repository import MongoAssetRepository
 from .auth_session_repository import MongoAuthSessionRepository
 from .chat_repository import MongoChatRepository
 from .chunk_repository import MongoChunkRepository
+from .digest_repository import MongoDigestRepository
 from .ingest_batch_repository import MongoIngestBatchRepository
 from .message_repository import MongoMessageRepository
 from .project_repository import MongoProjectRepository
@@ -145,6 +147,12 @@ class MongoProvider(DbProvider):
         # same pair would make "the deck for this book" ambiguous.
         await artifact_repo.create_index([("chat_id", 1), ("kind", 1)], unique=True)
 
+        # One digest per document; the unique index is what makes claim()
+        # single-winner, as the primary key does on Postgres.
+        digest_repo = MongoDigestRepository(self.db)
+        await digest_repo.create_index([("asset_id", 1)], unique=True)
+        await digest_repo.create_index([("project_id", 1)])
+
         batch_repo = MongoIngestBatchRepository(self.db)
         # One row per batch of an asset, mirroring uq_ingest_batches_asset_index
         # on Postgres. Unique because it is what makes the completion count
@@ -186,6 +194,9 @@ class MongoProvider(DbProvider):
 
     def chunks(self) -> ChunkRepository:
         return MongoChunkRepository(self.db)
+
+    def digests(self) -> DigestRepository:
+        return MongoDigestRepository(self.db)
 
     def ingest_batches(self) -> IngestBatchRepository:
         return MongoIngestBatchRepository(self.db)

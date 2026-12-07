@@ -24,9 +24,16 @@ failure costs ten summaries.
 """
 
 from application.prompts.template_parser import TemplateParser
-from application.services import SUMMARY_BATCH, summarise_chunks
+from application.services import SUMMARY_BATCH, build_digest, summarise_chunks
 from celery_app import SETTINGS, celery_app
-from data.models import ChatModel, ChunkModel
+from data.models import (
+    ChatModel,
+    ChunkModel,
+    DigestModel,
+    DigestStatus,
+    DocumentDigest,
+    ProjectModel,
+)
 from shared.enums import CeleryTaskFunction
 from shared.exceptions import ChatNotFoundError
 from shared.utils import get_logger
@@ -99,7 +106,54 @@ async def summarise_range(project_id: str, asset_id: str, start: int, end: int, 
             asset_id,
         )
 
+    await digest_if_last(project_id, asset_id, db, client, parser)
+
     return len(summaries)
+
+
+async def digest_if_last(project_id: str, asset_id: str, db, client, parser) -> bool:
+    """Build the document's digest if this batch left nothing unsummarised.
+
+    The summary batches of one document finish in any order, so each asks;
+    the claim (an insert that does nothing when the row exists) lets exactly
+    one build it. A batch that left chunks unsummarised never sees zero, and
+    then Studio builds the digest, after summarising what is missing. A build
+    that fails drops its claim for the same reason. Returns whether this
+    batch built it.
+    """
+    try:
+        project = await ProjectModel(db).get_project(project_id)
+    except Exception:  # noqa: BLE001 - no project, no digest; Studio decides later
+        return False
+    chunks = ChunkModel(db)
+    if project is None or await chunks.count_unsummarised(project.id, asset_id):
+        return False
+
+    digests = DigestModel(db)
+    if not await digests.claim(asset_id, project_id):
+        return False
+
+    try:
+        document = [c async for c in chunks.iter_project_chunks(project.id, asset_id)]
+        document.sort(key=lambda c: c.chunk_order)
+        points = await build_digest(client, parser, document)
+        await digests.save(
+            DocumentDigest(
+                asset_id=asset_id,
+                project_id=project_id,
+                language=getattr(parser, "lang", "") or "",
+                chunk_count=len(document),
+                status=DigestStatus.READY,
+                points=points,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - Studio builds what is missing
+        logger.warning("Could not build the digest of %r (%s); Studio will build it", asset_id, exc)
+        await digests.delete_for_asset(asset_id)
+        return False
+
+    logger.info("Digest of %r: %d point(s) from %d chunk(s)", asset_id, len(points), len(document))
+    return True
 
 
 async def _run_summarise(project_id: str, asset_id: str, start: int, end: int) -> dict:

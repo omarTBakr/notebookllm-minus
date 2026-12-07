@@ -299,6 +299,23 @@ class ArtifactRow(Base):
     updated_at: Mapped[datetime] = _utcnow_column()
 
 
+class AssetDigestRow(Base):
+    """One document's digest: its key points. See data/models/digest.py."""
+
+    __tablename__ = "asset_digests"
+
+    id: Mapped[str] = mapped_column(_OID, nullable=False)
+    # One per document: the primary key is what makes claim() single-winner.
+    asset_id: Mapped[str] = mapped_column(_BIZ_ID, primary_key=True)
+    # The notebook's business id, as ArtifactRow.chat_id.
+    project_id: Mapped[str] = mapped_column(_BIZ_ID, nullable=False, index=True)
+    language: Mapped[str] = mapped_column(String(10), nullable=False, server_default="")
+    chunk_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    points: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    created_at: Mapped[datetime] = _utcnow_column()
+
+
 class IngestRunRow(Base):
     """One asset's ingestion, from planning to collection. Scratch: deleted
     once the document is chunked. See data/models/ingest.py."""

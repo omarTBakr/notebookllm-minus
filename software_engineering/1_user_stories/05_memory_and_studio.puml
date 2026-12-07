@@ -52,8 +52,33 @@ rectangle "Studio" {
       or download a .pptx that looks like what I saw (notes and sources included;
       Arabic decks read right to left).
   ]
+  card US5_5 [
+    **US-5.5  An infographic poster**
+    As a //reader//, I want one poster of the key numbers, dates and steps in my documents,
+    so that I can see the main points at a glance and share them as a picture.
+    ----
+    * Stats, a bar chart, a timeline, steps, a comparison and points, each drawn only
+      when its facts fit (a chart needs three numbers in one unit; the bars are measured).
+    * I am asked which language the poster is in; every fact opens its page.
+    * Words code can check (language, numbers no fact gives, lengths) are sent back
+      once to be fixed; what is left is settled by code.
+    * It uses the slide deck's three themes, and downloads as a .png or .svg that
+      matches the screen; an Arabic poster reads right to left.
+  ]
+  card US5_6 [
+    **US-5.6  Studio from a digest made once**
+    As a //reader//, I want each document summarised once, while it is added,
+    so that every Studio tile is quick and a long book does not cost seventy calls a tile.
+    ----
+    * Each document gets a digest of key points (DIGEST_POINTS, 40) when its summaries are done;
+      every point still opens the page it came from.
+    * Every tile is generated from the digests; a second tile builds no digest.
+    * A document whose digest is missing or out of date is digested by Studio itself.
+  ]
 }
 US5_1 -[hidden]down- US5_2
 US5_2 -[hidden]down- US5_3
 US5_3 -[hidden]down- US5_4
+US5_4 -[hidden]down- US5_5
+US5_5 -[hidden]down- US5_6
 @enduml

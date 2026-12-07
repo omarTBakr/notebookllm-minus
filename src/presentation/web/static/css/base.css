@@ -263,3 +263,24 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
    in the profile menu, where it sits beside two harmless actions. */
 .btn--warn { color: var(--warn); }
 .btn--warn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--warn); }
+
+/* Still working: the app's logo, its eyes closing and opening, before the
+   line that says what is happening. Put on with the class `busy` and taken
+   off when the work ends, so it never outlives what it stands for. An answer
+   with no words yet shows it in place of the streaming cursor. */
+.busy::before,
+.msg__body.is-streaming:empty::after {
+  content: "";
+  display: inline-block;
+  inline-size: 2em;
+  block-size: 2em;
+  vertical-align: middle;
+  margin-inline-end: 0.45em;
+  background: url("/static/img/logo-busy.svg") center / contain no-repeat;
+}
+.msg__body.is-streaming:empty::after {
+  inline-size: 2.4em;
+  block-size: 2.4em;
+  animation: none;
+  visibility: visible;
+}

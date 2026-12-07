@@ -5,6 +5,7 @@ from data.models import (
     AssetModel,
     ChatModel,
     ChunkModel,
+    DigestModel,
     MessageModel,
     ProjectModel,
     SessionModel,
@@ -117,6 +118,7 @@ class UserService(BaseService):
                 # Chunks key on the project's row id, not its business id.
                 removed["chunks"] += await ChunkModel(db).count_project_chunks(project.id)
                 await ChunkModel(db).delete_chunks_for_project(project.id)
+                await DigestModel(db).delete_for_project(chat_id)
 
                 removed["assets"] += len([a async for a in AssetModel(db).iter_assets_for_projects([chat_id])])
                 await AssetModel(db).delete_assets_for_project(chat_id)
