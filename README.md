@@ -33,7 +33,7 @@ are discovered from what is actually installed and reachable, never pinned in co
 
 ## Demo
 
-![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search set to Auto in chat settings, a "Searching the web" pill while the model searches, and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, a designed slide deck in the language picked for it, enlarged and repainted in three themes, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
+![End-to-end walkthrough in the light theme, in topics separated by white title cards: a PDF, spreadsheets, a PowerPoint deck, a picture and links added as sources; a spoken question transcribed live and answered aloud, then writing mode; cited answers from a PDF page, a spreadsheet row, a slide and an Arabic article; web search set to Auto in chat settings, a "Searching the web" pill while the model searches, and an answer citing web pages; a chart retrieved and cited, a picture attached to a question, a video cited at the moment it is spoken; the guardrails switch and a prompt-injection request refused; the Visualization view with each Grafana dashboard, Langfuse traces, Flower tasks and RabbitMQ queues; a multi-part question researched part by part; /memory and the model picker; a mind map, briefing report, data table, a designed slide deck in the language picked for it, enlarged and repainted in three themes, an infographic poster made while the app's logo blinks, scrolled and repainted in the same themes, flashcards and a quiz; the dark theme and the Arabic right-to-left interface](demo/walkthrough.gif)
 
 Recorded end to end against the running stack (chat model `gemma4:e4b` on local Ollama), in the light theme, with
 small sources only. All waiting is cut out — indexing, Studio generating, and everything between sending a question
@@ -57,7 +57,7 @@ and its first words — while each answer is kept streaming in at normal speed. 
    Langfuse traces of this notebook's answers, Flower's task history and RabbitMQ's queues, inside the app.
 7. **Agentic research** — a two-part question is planned, researched part by part and combined.
 8. **Memory and models** — `/memory` stores a preference used in later answers; each notebook picks its own models.
-9. **Studio** — a mind map, a briefing report, a data table, a slide deck (its language picked, then enlarged and shown in its three themes), flashcards and a quiz, each item traceable to its source.
+9. **Studio** — a mind map, a briefing report, a data table, a slide deck (its language picked, then enlarged and shown in its three themes), an infographic poster (its language picked, the app's logo blinking while it is made, then scrolled and shown in the same themes), flashcards and a quiz, each item traceable to its source.
 10. **Theme and Arabic interface** — the dark theme, and Arabic with a right-to-left layout.
 
 A reader's path through it — what [the architecture page](docs/architecture.md) breaks into requests,
@@ -144,7 +144,7 @@ What each release added, newest first. The full notes (fixes, upgrade steps, kno
 
 | Release | Date | Highlights |
 | --- | --- | --- |
-| Unreleased | | Studio infographic (a tall poster in the deck's themes, `.png` and `.svg` downloads); each document's digest made once at ingest, so every Studio tile reads key points instead of every chunk; the app's logo blinks wherever something is still working. |
+| [V10.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V10.0) | 2026-12-07 | Studio infographic (a tall poster in the deck's themes, `.png` and `.svg` downloads); each document's digest made once at ingest, so every Studio tile reads key points instead of every chunk; the app's logo blinks wherever something is still working. |
 | [V9.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V9.0) | 2026-12-06 | Pick the slide deck's language (English or Arabic, whatever the sources are in); the deck's critic judges against a 14-rule blueprint, with code measuring the rules it can. |
 | [V8.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V8.0) | 2026-12-06 | Studio slide deck: real 16:9 slides in three themes, nine layouts, figures from your own documents, a `.pptx` download that matches the screen, and a critic whose edits code checks before applying. |
 | [V7.1](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V7.1) | 2026-12-05 | Web search becomes a tool the model decides to use: Off / Auto / Always per notebook, with a "Searching the web for …" pill. |
