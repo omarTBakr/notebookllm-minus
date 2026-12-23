@@ -69,3 +69,6 @@ demo/record/out/
 
 # Machine-specific make settings (project name, ports)
 Makefile.local
+
+# Personal study notes, not part of the project.
+interview_questions.pdf
