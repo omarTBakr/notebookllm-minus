@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
+          python-version: "3.12"     # matches requires-python and the image
           enable-cache: true
           cache-dependency-glob: src/uv.lock
       - run: uv sync --frozen
