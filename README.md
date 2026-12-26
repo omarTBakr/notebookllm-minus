@@ -207,18 +207,19 @@ uv run --project evals python evals/ragas_eval.py                               
 uv run --project evals locust -f evals/locustfile.py --host http://localhost:8081    # load
 ```
 
-**Answers on public benchmarks.** 985 questions the app was never tuned on, answered by
-`gemma4:e4b` on one 8 GB laptop GPU, 2026-12-26 (judge `qwen3.5:9b`, a sample of its verdicts checked by hand):
+**Answers on public benchmarks.** 985 questions the app was never tuned on, answered once by
+`gemma4:e4b` on one 8 GB laptop GPU and once by Claude Haiku 5.5 through its API, 2026-12-26
+(judge `qwen3.5:9b`, a sample of its verdicts checked by hand):
 
-| Benchmark | Questions | Right |
-| --- | --- | --- |
-| [MMLongBench-Doc](https://github.com/mayubo2333/MMLongBench-Doc): long PDFs with charts and tables | 835 | **38.7%** (F1 32.3%) |
-| of those, the PDF does not have the answer, and the app says so | 180 | 80.0% |
-| [FinanceBench](https://github.com/patronus-ai/financebench): company filings, many calculations | 150 | **38.0%** |
+| Benchmark | Questions | Gemma 4, local | Claude Haiku 5.5 |
+| --- | --- | --- | --- |
+| [MMLongBench-Doc](https://github.com/mayubo2333/MMLongBench-Doc): long PDFs with charts and tables | 835 | 38.7% (F1 32.3%) | **50.4%** (F1 47.1%) |
+| of those, the PDF does not have the answer, and the app says so | 180 | **80.0%** | 68.3% |
+| [FinanceBench](https://github.com/patronus-ai/financebench): company filings, many calculations | 150 | 38.0% | **61.3%** |
 
 These are hard benchmarks: the MMLongBench-Doc paper reports an F1 of 44.9% for GPT-4o and 30.5% for
 GPT-4V, under somewhat different conditions. The main weakness is answering "not found" when the
-answer is there (36%). [The full results](docs/features/17_evaluation_and_load_testing.md#results-2026-12-26-v110)
+answer is there: 36% with Gemma 4, 15% with Haiku. Haiku's 985 answers cost about $1.50. [The full results](docs/features/17_evaluation_and_load_testing.md#results-2026-12-26-v110)
 have the breakdown, the search scores and what each change was worth.
 
 **Search on the same benchmarks**, checked against the pages people marked: a right page is among the

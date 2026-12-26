@@ -63,6 +63,11 @@ abandoned stored a question and never an answer, and history is a window of the 
 `CHAT_HISTORY_LIMIT` messages that can open mid-exchange. Consecutive same-role turns are
 joined rather than dropped, because an unanswered question is context for the next one.
 
+**Anthropic gets no temperature, and room to think.** Current Claude models answer a
+non-default `temperature` with a 400, so the provider leaves it out. They also think before they
+answer, inside `max_tokens`; the provider adds 4,096 tokens to what the caller asked for, so a
+short limit (300 for a caption) still leaves the answer its own space.
+
 **Streaming is per provider.** `stream_text()` is concrete on the interface and yields
 `{"kind": "thinking" | "content"}` pieces; a provider that cannot stream inherits a fallback
 that generates the whole answer and yields it once, so the endpoint works either way and only

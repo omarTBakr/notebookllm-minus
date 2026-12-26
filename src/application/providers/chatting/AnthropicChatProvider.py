@@ -6,7 +6,16 @@ from .LLMChattingInterface import LLMChattingInterface
 
 
 class AnthropicChatProvider(LLMChattingInterface):
-    """Text generation via Anthropic's Messages API."""
+    """Text generation via Anthropic's Messages API.
+
+    *temperature* is accepted, as the contract asks, but not sent: current
+    Claude models refuse any value but their own default with a 400.
+    """
+
+    # Current Claude models think before they answer, and max_tokens covers the
+    # thinking too. Callers size it for the answer alone (a caption asks for
+    # 300), so without this the thinking could use it all and leave no text.
+    _THINKING_ROOM = 4096
 
     def __init__(self, api_key: str, model_id: str, workspace_id: str | None = None, **kwargs) -> None:
 
@@ -30,8 +39,7 @@ class AnthropicChatProvider(LLMChattingInterface):
         request = {
             "model": self.model_id,
             "messages": self._anthropic_messages(messages),
-            "max_tokens": max_tokens,
-            "temperature": temperature,
+            "max_tokens": max_tokens + self._THINKING_ROOM,
         }
 
         if system:

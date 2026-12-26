@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -32,6 +33,9 @@ from retrieval_eval import REPORTS, group_of, prepare, progress, read_rows
 
 HERE = Path(__file__).parent
 
+MAX_REFUSALS = 3
+TOO_MANY = re.compile(r"\b429\b|too many requests", re.IGNORECASE)
+
 
 def read_done(path: Path) -> dict[str, dict]:
     if not path.is_file():
@@ -39,22 +43,60 @@ def read_done(path: Path) -> dict[str, dict]:
     return {row["id"]: row for row in map(json.loads, path.read_text().splitlines())}
 
 
-def each(rows: list[dict], work, path: Path, workers: int) -> None:
-    """Run *work* on every row not yet in *path*, saving each result at once."""
-    done = read_done(path)
-    todo = [row for row in rows if row["id"] not in done]
-    print(f"{len(rows) - len(todo)} already done, {len(todo)} to go", flush=True)
-    lock, finished = threading.Lock(), 0
+def in_order(rows: list[dict], seed: int | None) -> list[dict]:
+    """The rows as they are, or in an order that depends only on *seed* and their ids.
+
+    In a mixed order, the answers a stopped run leaves behind are a fair sample.
+    """
+    if seed is None:
+        return rows
+    return sorted(rows, key=lambda row: hashlib.sha256(f"{seed}:{row['id']}".encode()).hexdigest())
+
+
+def each(rows: list[dict], work, path: Path, workers: int, pause: float = 0, sleep=time.sleep) -> bool:
+    """Run *work* on every row not yet in *path*, saving each result at once.
+
+    After MAX_REFUSALS "too many requests" in a row nothing more is sent. With
+    *pause* it waits that many seconds, tries one row, and goes on once that is
+    let through; without, it stops. True when no limit cut the run short.
+    """
+    alone = False
+    while True:
+        done = read_done(path)
+        todo = [row for row in rows if row["id"] not in done]
+        print(f"{len(rows) - len(todo)} already done, {len(todo)} to go", flush=True)
+        refused = _run(todo[:1] if alone else todo, work, path, 1 if alone else workers)
+        limited = refused > 0 if alone else refused >= MAX_REFUSALS
+        if not limited:
+            if not alone:
+                return True
+            alone = False
+            continue
+        if not pause:
+            print("The provider's limit is reached; run this again later to continue.", flush=True)
+            return False
+        print(f"The provider's limit is reached; waiting {pause / 60:.0f} minutes.", flush=True)
+        sleep(pause)
+        alone = True
+
+
+def _run(todo: list[dict], work, path: Path, workers: int) -> int:
+    """One pass over *todo*; how many refusals in a row it ended on."""
+    lock, finished, refused = threading.Lock(), 0, 0
 
     def run(row):
-        nonlocal finished
+        nonlocal finished, refused
+        if refused >= MAX_REFUSALS:
+            return
         result = work(row)
         with lock:
             finished += 1
             # An error is not written, so the next run tries that question again.
             if result.get("error"):
+                refused = refused + 1 if TOO_MANY.search(result["error"]) else refused
                 print(f"  {row['id']}: {result['error'][:200]}", flush=True)
             else:
+                refused = 0
                 with path.open("a") as out:
                     out.write(json.dumps({"id": row["id"], **result}, ensure_ascii=False) + "\n")
             if finished % 10 == 0 or finished == len(todo):
@@ -62,6 +104,7 @@ def each(rows: list[dict], work, path: Path, workers: int) -> None:
 
     with ThreadPoolExecutor(workers) as pool:
         list(pool.map(run, todo))
+    return refused
 
 
 def ask(args, rows: list[dict], answers: Path) -> None:
@@ -82,7 +125,8 @@ def ask(args, rows: list[dict], answers: Path) -> None:
             return {"error": answer.error or "empty answer"}
         return {"answer": answer.text, "citations": answer.citations, "seconds": round(answer.total_s, 1)}
 
-    each(rows, one, answers, args.workers)
+    if not each(rows, one, answers, args.workers, args.pause_on_limit * 60):
+        sys.exit(3)
 
 
 def grade(args, rows: list[dict], answers: Path, grades: Path) -> None:
@@ -162,6 +206,14 @@ def main() -> int:
     parser.add_argument("--label", default="default", help="which notebooks to use, as in retrieval_eval.py")
     parser.add_argument("--run", default="", help="a name for a changed setup, so its answers are kept apart")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--shuffle", type=int, metavar="SEED", help="ask in a mixed order, the same for one seed")
+    parser.add_argument(
+        "--pause-on-limit",
+        type=float,
+        default=0,
+        metavar="MINUTES",
+        help="wait and go on when a provider's limit is hit",
+    )
     parser.add_argument("--workers", type=int, default=2, help="questions asked at the same time")
     parser.add_argument("--judge", default="qwen3.5:9b")
     parser.add_argument("--judge-workers", type=int, default=2)
@@ -170,7 +222,7 @@ def main() -> int:
     parser.add_argument("--index-timeout", type=int, default=3600)
     args = parser.parse_args()
 
-    rows = read_rows(args.dataset, args.split)[: args.limit]
+    rows = in_order(read_rows(args.dataset, args.split), args.shuffle)[: args.limit]
     parts = [args.dataset, args.split, args.label, args.run, re.sub(r"[^\w.]+", "-", args.model)]
     name = "_".join(part for part in parts if part)
     REPORTS.mkdir(parents=True, exist_ok=True)
