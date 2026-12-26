@@ -1,3 +1,4 @@
+import asyncio
 import re
 from time import perf_counter
 from typing import Callable
@@ -17,6 +18,28 @@ from ..core.BaseService import BaseService
 # project_id is free-form user input, so anything outside this set is folded to
 # an underscore before it reaches the vector store.
 _UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
+
+# Reciprocal rank fusion's usual constant: how much being first is worth over
+# being tenth. The value is from the paper that introduced it.
+_RRF_K = 60
+
+
+def fuse_by_rank(*rankings: list[dict]) -> list[dict]:
+    """Join ranked lists of hits into one, best first.
+
+    By rank and not by score: a cosine similarity and a BM25 score have
+    nothing in common to add. A passage both searches found adds up from both.
+
+    ``score`` stays the similarity, and is None for a passage only the words
+    found, because that is what a citation shows. ``fused_score`` is what the
+    order comes from. The first list given is the one whose scores are kept.
+    """
+    joined: dict[str, dict] = {}
+    for number, hits in enumerate(rankings):
+        for rank, hit in enumerate(hits, start=1):
+            kept = joined.setdefault(hit["id"], {**hit, "score": hit.get("score") if number == 0 else None})
+            kept["fused_score"] = kept.get("fused_score", 0.0) + 1 / (_RRF_K + rank)
+    return sorted(joined.values(), key=lambda hit: hit["fused_score"], reverse=True)
 
 
 class NLPService(BaseService):
@@ -211,8 +234,9 @@ class NLPService(BaseService):
         """Embed one batch of chunks and upsert it."""
 
         texts = [chunk.chunk_content for chunk in batch]
+        indexed = [self._with_titles(chunk) for chunk in batch] if self.settings.INDEX_TITLES_ENABLED else texts
 
-        vectors = await self.embedding_client.embed(texts, EmbeddingInputType.DOCUMENT)
+        vectors = await self.embedding_client.embed(indexed, EmbeddingInputType.DOCUMENT)
 
         # Everything a citation will eventually need, and nothing that would
         # duplicate the chunk text already stored in the payload.
@@ -241,9 +265,21 @@ class NLPService(BaseService):
             vectors=vectors,
             metadata=metadata,
             record_ids=[self._point_key(chunk) for chunk in batch],
+            keyword_texts=indexed,
         )
 
         VECTOR_UPSERT_SECONDS.labels(type(self.vectordb_client).__name__).observe(perf_counter() - _upsert_started)
+
+    @staticmethod
+    def _with_titles(chunk) -> str:
+        """The passage under its document's name and section, for indexing only.
+
+        "Net sales" on page 60 of a filing never says whose, or which year.
+        """
+        metadata = chunk.chunk_metadata or {}
+        name = re.sub(r"[_\-]+", " ", re.sub(r"\.\w{2,5}$", "", metadata.get("source") or "")).strip()
+        heading = " > ".join(part for part in (name, (metadata.get("section") or "").strip()) if part)
+        return f"{heading}\n{chunk.chunk_content}" if heading else chunk.chunk_content
 
     @staticmethod
     def _point_key(chunk) -> str:
@@ -272,10 +308,12 @@ class NLPService(BaseService):
         text: str,
         limit: int = 5,
         asset_ids: list[str] | None = None,
+        hybrid: bool | None = None,
     ) -> list[dict]:
-        """Nearest chunks to *text*, best first.
+        """The best chunks for *text*, best first.
 
         *asset_ids* restricts the search to those sources; None searches all.
+        *hybrid* overrides HYBRID_SEARCH_ENABLED for one call.
         """
 
         collection = self.collection_name(project_id)
@@ -288,6 +326,32 @@ class NLPService(BaseService):
                 f"Project {project_id!r} has no vector index yet — " f"POST /nlp/index/push/{project_id} first"
             )
 
+        if hybrid is None:
+            hybrid = self.settings.HYBRID_SEARCH_ENABLED
+
+        if not hybrid:
+            return await self._search_by_meaning(collection, text, limit, asset_ids)
+
+        depth = max(limit, self.settings.HYBRID_CANDIDATES)
+        by_meaning, by_words = await asyncio.gather(
+            self._search_by_meaning(collection, text, depth, asset_ids),
+            self._search_by_words(collection, text, depth, asset_ids),
+        )
+        return fuse_by_rank(by_meaning, by_words)[:limit]
+
+    async def _search_by_words(self, collection: str, text: str, limit: int, asset_ids: list[str] | None) -> list[dict]:
+        """Keyword hits; a failure costs these, never the answer."""
+        try:
+            return await self.vectordb_client.search_by_keywords(
+                collection_name=collection, query=text, limit=limit, asset_ids=asset_ids
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("Keyword search failed; using vector search alone: %s", exc)
+            return []
+
+    async def _search_by_meaning(
+        self, collection: str, text: str, limit: int, asset_ids: list[str] | None
+    ) -> list[dict]:
         # QUERY, not DOCUMENT: asymmetric models embed the two differently, and
         # using the document form for a question quietly degrades recall.
         vectors = await self.embedding_client.embed([text], EmbeddingInputType.QUERY)

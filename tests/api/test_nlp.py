@@ -47,3 +47,16 @@ async def test_a_project_with_no_notebook_is_unreachable(client, fake_db, seed):
     response = await client.post("/nlp/index/search/p-no-chat", json={"text": "hello", "limit": 3})
 
     assert response.status_code == 404
+
+
+async def test_search_can_be_limited_to_sources_and_to_vectors(client, fake_db, seed):
+    """What the evaluation uses to compare two setups on one running stack."""
+    fake_db.vectors().collections["project_c1"] = {"embedding_size": 8}
+
+    body = {"text": "SKU-4471", "limit": 3, "asset_ids": ["a1"]}
+    assert (await client.post("/nlp/index/search/c1", json=body)).status_code == 200
+    assert fake_db.vectors().keyword_searched[-1]["asset_ids"] == ["a1"]
+
+    fake_db.vectors().keyword_searched.clear()
+    await client.post("/nlp/index/search/c1", json={**body, "hybrid": False})
+    assert fake_db.vectors().keyword_searched == []

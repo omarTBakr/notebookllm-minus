@@ -124,15 +124,16 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Storage | Postgres + pgvector or MongoDB + Qdrant behind one set of repository interfaces | [06](docs/features/06_embeddings_and_vector_stores.md) |
 | Models and providers | Seven chat and six embedding backends; a per-notebook picker built from what actually answers | [07](docs/features/07_models_and_providers.md) |
 | Grounded chat | Every question is planned; a complex one is researched part by part, then combined; the answer's language is named in the request | [08](docs/features/08_agentic_rag.md) |
+| Hybrid search | By meaning and by words (BM25) together, in English and Arabic, on both databases | [06](docs/features/06_embeddings_and_vector_stores.md) |
 | Reranking | A multilingual cross-encoder keeps the best passages; without it (or if it fails), passages keep their vector order and pictures follow | [09](docs/features/09_reranking.md) |
 | Guardrails | A guard model checks the question and the streamed answer, micro-batched on Celery; one switch in chat settings turns them on or off for everyone | [10](docs/features/10_guardrails.md) |
 | Memory | `/memory …` stores a fact about the user, folded into every later answer | [11](docs/features/11_memory.md) |
 | Studio | Mind map, flashcards, quiz, briefing report, data table and designed slide decks (in English or Arabic, whatever the sources are in; themes, layouts, figures from the sources; judged against a blueprint and edited before you see them; presentable full screen and downloadable as a matching `.pptx`), and an infographic poster (stats, charts measured from the sources' numbers, timelines, steps and comparisons, downloadable as `.png` or `.svg`) from the notebook's own chunks, each item traceable | [12](docs/features/12_studio.md) |
 | Observability | Langfuse traces, Prometheus, Grafana, Flower, structured logs; all opened inside the app from one Visualization button | [13](docs/features/13_observability.md) |
-| Pictures as sources | Figures and uploaded pictures are captioned, embedded and cited; figures travel with their text | [14](docs/features/14_multimodal_retrieval.md) |
+| Pictures as sources | Figures and uploaded pictures are captioned, embedded and cited; figures travel with their text; a vision model also sees the PDF pages its passages came from | [14](docs/features/14_multimodal_retrieval.md) |
 | Deployment | Docker Compose; `main` deploys when the suite is green | [15](docs/features/15_deployment.md) |
 | Tests and code quality | A suite that needs no network, model or database; Black and Ruff on commit | [16](docs/features/16_tests_and_code_quality.md) |
-| Evaluation and load | Ragas scores the running system's answers; Locust loads it with concurrent users | [17](docs/features/17_evaluation_and_load_testing.md) |
+| Evaluation and load | Public benchmarks and Ragas score the running system's search and answers; Locust loads it with concurrent users | [17](docs/features/17_evaluation_and_load_testing.md) |
 | Web-search grounding | Web search as a tool: on Auto the model searches when a question needs it (Off / Auto / Always), shows "Searching the web…" while it does, and cites the pages (self-hosted SearXNG or Tavily) as links | [18](docs/features/18_web_search_grounding.md) |
 | Voice conversation | Talk to a notebook in Arabic or English and hear the answer while it is written; barge-in, a model and voice picker, all local (Whisper with an Arabic-dialect model, tiny-voca, Piper, Kokoro) | [19](docs/features/19_voice_conversation.md) |
 
@@ -144,6 +145,7 @@ What each release added, newest first. The full notes (fixes, upgrade steps, kno
 
 | Release | Date | Highlights |
 | --- | --- | --- |
+| [V11.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V11.0) | 2026-12-26 | Hybrid search (by meaning and by words, in English and Arabic); a vision model sees the PDF pages it answers from; measured on 985 questions of two public benchmarks; a PDF full of pictures no longer stops half-way. |
 | [V10.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V10.0) | 2026-12-07 | Studio infographic (a tall poster in the deck's themes, `.png` and `.svg` downloads); each document's digest made once at ingest, so every Studio tile reads key points instead of every chunk; the app's logo blinks wherever something is still working. |
 | [V9.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V9.0) | 2026-12-06 | Pick the slide deck's language (English or Arabic, whatever the sources are in); the deck's critic judges against a 14-rule blueprint, with code measuring the rules it can. |
 | [V8.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V8.0) | 2026-12-06 | Studio slide deck: real 16:9 slides in three themes, nine layouts, figures from your own documents, a `.pptx` download that matches the screen, and a critic whose edits code checks before applying. |
@@ -193,43 +195,49 @@ names a vendor, which is what makes every backend swappable from `.env`.
 
 ## Evaluation and load testing
 
-Two tools test the **running system** from the outside, over HTTP. They live in
+These tools test the **running system** from the outside, over HTTP. They live in
 [`evals/`](evals/README.md) with an environment of their own. Full write-up:
 [evaluation and load testing](docs/features/17_evaluation_and_load_testing.md).
 
 ```bash
 cp evals/.env.example evals/.env && uv sync --project evals
-uv run --project evals python evals/ragas_eval.py                                    # answer quality
+uv run --project evals python evals/retrieval_eval.py mmlongbench                     # search
+uv run --project evals python evals/answer_eval.py ask mmlongbench --model local/gemma4:e4b    # answers
+uv run --project evals python evals/ragas_eval.py                                    # a quick check
 uv run --project evals locust -f evals/locustfile.py --host http://localhost:8081    # load
 ```
 
-**Answer quality with [Ragas](docs/features/17_evaluation_and_load_testing.md#answer-quality-ragas).**
-It uploads a dataset, asks each question through the same streaming endpoint the browser uses,
-and has a judge model score the answers and the passages they cite. First baseline, 2026-11-12,
-on the sample dataset (12 questions, all answered and scored; judge `llama3.1:8b` on local Ollama):
+**Answers on public benchmarks.** 985 questions the app was never tuned on, answered by
+`gemma4:e4b` on one 8 GB laptop GPU, 2026-12-26 (judge `qwen3.5:9b`, a sample of its verdicts checked by hand):
 
-| Metric | Asks | Mean |
+| Benchmark | Questions | Right |
 | --- | --- | --- |
-| Faithfulness | is every claim supported by the cited passages? | 0.944 |
-| Answer relevancy | does the answer address the question? | 0.903 |
-| Context precision | are useful passages ranked above useless ones? | 0.968 |
-| Context recall | do the passages hold what the reference answer needs? | 0.931 |
-| Factual correctness | same facts as the reference answer? | 0.832 |
+| [MMLongBench-Doc](https://github.com/mayubo2333/MMLongBench-Doc): long PDFs with charts and tables | 835 | **38.7%** (F1 32.3%) |
+| of those, the PDF does not have the answer, and the app says so | 180 | 80.0% |
+| [FinanceBench](https://github.com/patronus-ai/financebench): company filings, many calculations | 150 | **38.0%** |
+
+These are hard benchmarks: the MMLongBench-Doc paper reports an F1 of 44.9% for GPT-4o and 30.5% for
+GPT-4V, under somewhat different conditions. The main weakness is answering "not found" when the
+answer is there (36%). [The full results](docs/features/17_evaluation_and_load_testing.md#results-2026-12-26-v110)
+have the breakdown, the search scores and what each change was worth.
+
+**Search on the same benchmarks**, checked against the pages people marked: a right page is among the
+first five passages for 81% of the MMLongBench-Doc questions, 47% of FinanceBench and 98% of the
+Arabic [MIRACL](https://huggingface.co/datasets/miracl/miracl) questions (200).
+
+[Ragas](docs/features/17_evaluation_and_load_testing.md#answer-quality-ragas) also scores a small
+sample dataset (12 questions), as a quick check that the whole loop works.
 
 **Load with [Locust](docs/features/17_evaluation_and_load_testing.md#load-locust).** Simulated
 signed-in users browse, search, ask and upload; tasks are tagged so cheap and expensive paths can
-be loaded apart. First runs on the local compose stack:
+be loaded apart. On the local compose stack, 2026-12-26:
 
 | Run | Requests | Failures | Median | 95th percentile |
 | --- | --- | --- | --- | --- |
-| Browse and search, 8 users, 45 s | 203 | 0 | 9 ms | 59 ms |
-| Full streamed answers, 2 users, 75 s | 7 | 0 | 13 s | 22 s |
+| Browse and search, 8 users, 45 s | 250 | 0 | 8 ms | 37 ms |
+| Full streamed answers from a short document, 2 users, 75 s | 20 | 0 | 4.4 s | 6.3 s |
 
-A small sample on one machine: it shows the loop works and gives a number to compare the next
-run against, not a benchmark. The
-[measurements section](docs/features/17_evaluation_and_load_testing.md#first-measurements) has
-the detail, including why answers reached the client in one piece and what it takes on one local GPU
-for them to stream through the guardrail.
+A small sample on one machine: a number to compare the next run against, not a limit.
 
 ## Development
 

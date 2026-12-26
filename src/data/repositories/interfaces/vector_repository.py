@@ -81,8 +81,13 @@ class VectorRepository(ABC):
         metadata: list[dict] | None = None,
         record_ids: list[str] | None = None,
         batch_size: int = 64,
+        keyword_texts: list[str] | None = None,
     ) -> bool:
-        """Upsert *texts* and *vectors* pairwise, in batches of *batch_size*."""
+        """Upsert *texts* and *vectors* pairwise, in batches of *batch_size*.
+
+        *keyword_texts* is what keyword search matches, when that is more than
+        the passage itself (its title and section); the passage by default.
+        """
 
     @abstractmethod
     async def delete_by_metadata(self, collection_name: str, key: str, value: str) -> int:
@@ -104,4 +109,20 @@ class VectorRepository(ABC):
 
         *asset_ids* narrows the search to those sources; ``None`` searches all.
         Each result is ``{"id": ..., "score": float, "text": str, "metadata": dict}``.
+        """
+
+    @abstractmethod
+    async def search_by_keywords(
+        self,
+        collection_name: str,
+        query: str,
+        limit: int = 5,
+        asset_ids: list[str] | None = None,
+    ) -> list[dict]:
+        """The *limit* records sharing the most telling words with *query*, best first.
+
+        Ranked by BM25: a word rare in the collection counts for more, and a
+        long passage gets no credit for its length. The result has the shape
+        of ``search_by_vector``, but its score is on another scale and must
+        not be compared with a similarity. Empty when no word matches.
         """

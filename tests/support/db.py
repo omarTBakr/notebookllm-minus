@@ -373,6 +373,8 @@ class FakeVectorRepository:
         self.points: dict[str, list[dict]] = {}
         self.hits = hits if hits is not None else []
         self.searched: list[dict] = []
+        self.keyword_hits: list[dict] = []
+        self.keyword_searched: list[dict] = []
         self.indexed: list[dict] = []
 
     async def collection_exists(self, collection_name):
@@ -417,7 +419,9 @@ class FakeVectorRepository:
         self.points.pop(collection_name, None)
         return existed
 
-    async def insert_many(self, collection_name, texts, vectors, metadata=None, record_ids=None, batch_size=64):
+    async def insert_many(
+        self, collection_name, texts, vectors, metadata=None, record_ids=None, batch_size=64, keyword_texts=None
+    ):
         rows = self.points.setdefault(collection_name, [])
         for i, text in enumerate(texts):
             rows.append(
@@ -440,6 +444,10 @@ class FakeVectorRepository:
     async def search_by_vector(self, collection_name, vector, limit=5, asset_ids=None):
         self.searched.append({"collection": collection_name, "limit": limit, "asset_ids": asset_ids})
         return self.hits[:limit]
+
+    async def search_by_keywords(self, collection_name, query, limit=5, asset_ids=None):
+        self.keyword_searched.append({"collection": collection_name, "limit": limit, "asset_ids": asset_ids})
+        return self.keyword_hits[:limit]
 
 
 _FAKE_IN_FLIGHT = ("QUEUED", "STARTED")

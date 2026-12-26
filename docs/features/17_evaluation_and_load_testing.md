@@ -2,13 +2,14 @@
 
 ## What it does
 
-Tests the **running system** from the outside, end to end. Ragas scores how good the answers
+Tests the **running system** from the outside, end to end. Two public benchmarks score its search
+and its written answers on 985 questions it was never tuned on. Ragas scores how good the answers
 are: whether they are supported by the passages they cite, whether retrieval found what was
 needed, whether they match a reference answer. Locust loads the system with many signed-in users
 at once and reports throughput, latency percentiles and failures.
 
 The unit suite ([tests and code quality](16_tests_and_code_quality.md)) runs on fakes and proves
-the code does what it says. These two prove the deployed stack, with its real models, stores and
+the code does what it says. These tools prove the deployed stack, with its real models, stores and
 workers, does what a user needs.
 
 ## How it works
@@ -19,9 +20,35 @@ environment, so the application's dependencies and image do not carry Ragas or L
 | File | Holds |
 | --- | --- |
 | `evals/notebook_client.py` | a plain HTTP client: sign in, make a notebook, upload, wait for indexing, ask and read the event stream, read a cited passage back |
-| `evals/ragas_eval.py` | the evaluation run and its report |
+| `evals/fetch_datasets.py` | downloads the public datasets; nothing from them is committed |
+| `evals/retrieval_eval.py` | scores search alone against the pages people marked; no judge |
+| `evals/answer_eval.py` / `evals/grading.py` | asks, grades and reports the written answers; MMLongBench's scoring rules |
+| `evals/picture_check.py` | whether a model really reads the page pictures it is sent |
+| `evals/compose.eval.yml` / `evals/reranker-gpu.sh` | the stack's settings for a run, and the reranker on the graphics card |
+| `evals/ragas_eval.py` | the Ragas run and its report |
 | `evals/locustfile.py` | the simulated user and its tagged tasks |
 | `evals/datasets/sample/` | an invented handbook and twelve questions with reference answers |
+
+### Search and answers on public datasets
+
+| Dataset | Asks about | Used for | Licence |
+| --- | --- | --- | --- |
+| [MMLongBench-Doc](https://github.com/mayubo2333/MMLongBench-Doc) | 135 long PDFs: reports, papers, slides, brochures; text, tables, charts and figures; about a fifth have no answer in the PDF | search, answers | CC BY-NC 4.0 |
+| [FinanceBench](https://github.com/patronus-ai/financebench) (open sample) | 84 company filings, 150 questions, many needing a calculation | search, answers | CC BY-NC 4.0 |
+| [MIRACL](https://huggingface.co/datasets/miracl/miracl) Arabic (dev) | 300 Arabic questions over Wikipedia passages people judged | search | Apache 2.0 |
+
+- **Tuning and test documents are kept apart.** Every choice was made on 27 of the MMLongBench PDFs
+  (237 questions) and 100 of the Arabic questions. The other 108 PDFs, FinanceBench and the other
+  200 Arabic questions were left for the final run, made once.
+- **Ten questions are left out.** MMLongBench publishes the same file twice, a marketing deck also
+  under the name of a chapter on emission sources, so those ten ask about a document that is not
+  there. They were removed before any test question was asked. That leaves 835.
+- **Search needs no judge**: a search is right when it returns text from a page people marked.
+- **Answers** are scored the way each benchmark does it. For MMLongBench a judge model extracts the
+  short answer and the benchmark's own rules compare it; for FinanceBench the judge says correct,
+  wrong or refused. The judge is `qwen3.5:9b`, never the model that wrote the answer.
+- Each question is asked as the first one in its notebook (`use_history: false`), and an MMLongBench
+  question is limited to the PDF it names (`asset_ids`).
 
 ### Answer quality (Ragas)
 
@@ -64,6 +91,12 @@ is reported as three rows: `stream opened`, `answer: first token` and `answer: c
 ```bash
 cp evals/.env.example evals/.env && uv sync --project evals
 
+uv run --project evals python evals/fetch_datasets.py
+uv run --project evals python evals/retrieval_eval.py mmlongbench --split test
+for step in ask grade report; do
+  uv run --project evals python evals/answer_eval.py $step mmlongbench --split test --model local/gemma4:e4b
+done
+
 uv run --project evals python evals/ragas_eval.py --min faithfulness=0.8
 
 uv run --project evals locust -f evals/locustfile.py --host http://localhost:8081 \
@@ -85,12 +118,107 @@ In `evals/.env`, not the application's settings.
 
 ## Tests
 
+`tests/domain/test_answer_grading.py` covers the scoring rules, and `tests/retrieval/` runs the real
+search code over a small invented corpus on every push (`.github/workflows/search-check.yml`).
 `tests/evals/test_eval_tooling.py` covers the pure parts: stream parsing, the questions file,
 thresholds and means. The tools themselves need a live stack and are not part of the suite.
 
 ## Diagrams
 
 [Evaluation and load](../../software_engineering/3_sequence_diagrams/evaluation_and_load.png)
+
+## Results, 2026-12-26 (V11.0)
+
+One final run on the test questions, on one laptop (RTX, 8 GB). Answer model `gemma4:e4b` on local
+Ollama, `bge-m3` embeddings, hybrid search, reranker, planning on, 5 passages and up to 5 page
+pictures per answer, guardrails off, four questions at a time, reranker on the graphics card.
+
+### Answers
+
+| MMLongBench-Doc, 835 questions, 108 PDFs | |
+| --- | --- |
+| Right overall | **38.7%** (95% range 35 to 42%) |
+| Right when the PDF has the answer (655) | 27.3% |
+| Correctly says the PDF does not have it (180) | 80.0% |
+| Wrongly says the PDF does not have it | 36.3% |
+| F1, the benchmark's own score | 32.3% |
+| Median time per answer | 13.2 s |
+
+| Evidence | Chart | Figure | Table | Text | Layout |
+| --- | --- | --- | --- | --- | --- |
+| Questions | 145 | 230 | 169 | 235 | 83 |
+| Right | 19.1% | 25.8% | 27.6% | 29.0% | 18.5% |
+
+| FinanceBench, 150 questions, 84 filings | |
+| --- | --- |
+| Correct | **38.0%** (95% range 31 to 46%) |
+| Wrong | 27.3% |
+| Says it is not there | 34.7% |
+| Median time per answer | 19.3 s |
+
+How to read them:
+
+- **They are hard benchmarks, and these are modest scores.** The MMLongBench-Doc paper reports an F1
+  of 44.9% for GPT-4o and 30.5% for GPT-4V. That is a rough comparison: those models were shown the
+  pages directly, another model extracted the answers, and all of the benchmark's questions were used.
+- **The biggest weakness is saying "not found" when the answer is there**, for about a third of the
+  questions. On FinanceBench it often reports that a ratio "is not in the documents" instead of
+  working it out from the balance sheet.
+- **The scores held up on unseen PDFs**: 37.0% on the tuning questions, 38.7% on the test ones.
+- **The judge was checked by hand**: 48 of 50 MMLongBench verdicts and 28 of 30 FinanceBench
+  verdicts agreed with a careful reading.
+- **No larger model was measured.** A run with NVIDIA's `nemotron-3.5-super-vl-120b-a12b` stopped at
+  the free limit after 198 questions, while NVIDIA was also refusing pictures. It is not reported.
+
+### What each change was worth (tuning questions)
+
+| Setup, 237 questions | Right overall | Answerable | Correct "not found" | Median |
+| --- | --- | --- | --- | --- |
+| 5 passages, text only | 35.2% | 24.7% | 85.4% | 10.8 s |
+| 12 passages, text only | 36.9% | 27.8% | 80.5% | 14.6 s |
+| **5 passages + page pictures (the default)** | **37.0%** | **27.9%** | 80.5% | 13.9 s |
+| the same, with a long "read every picture" prompt and page numbers printed on them | 35.8% | 26.5% | 80.5% | 13.4 s |
+| page pictures, planning off | 38.7% | 31.0% | 75.6% | 9.1 s |
+
+These gaps are small enough to be chance. Page pictures are kept because charts and tables need
+them; planning is kept because it makes follow-up and multi-part questions work, which these
+single questions do not test.
+
+### Search
+
+Share of questions with a right page among the first 5 passages (hit@5), on the test questions. The
+last column is what an answer uses.
+
+| Dataset | Questions | By meaning | Hybrid | By meaning + reranker | **Hybrid + reranker** |
+| --- | --- | --- | --- | --- | --- |
+| MMLongBench-Doc | 652 | 76.5% | 79.6% | 79.9% | **81.3%** |
+| FinanceBench | 150 | 37.3% | 36.0% | 45.3% | **47.3%** |
+| MIRACL Arabic | 200 | 96.0% | 96.0% | 98.0% | **98.0%** |
+
+- **With `bge-m3`, keyword search adds little on these questions**: one or two points with the
+  reranker, which could be chance, and nothing in Arabic. Without a reranker it even lowers the
+  order of the Arabic results (MRR 0.84 against 0.91). It is on because it costs a few
+  milliseconds and helps where embeddings are weak: with `nomic-embed-text`, hit@5 on the Arabic
+  tuning questions went from 35% to 68%, and with the reranker from 50% to 98%.
+- **The reranker is worth more**, most of all on FinanceBench.
+- **FinanceBench is hard to search**: a question looks through every filing of its company and has
+  to find the right year. For more than half of them, no right page is among the five passages an
+  answer uses, which caps the answers.
+- Median time per search, reranker on the graphics card: 0.26 s, or 0.06 s without the reranker.
+
+### Load
+
+On the local compose stack, one short document, guardrails off, reranker on the CPU:
+
+| Run | Requests | Failures | Median | 95th percentile |
+| --- | --- | --- | --- | --- |
+| `browse` + `search`, 8 users, 45 s | 250 | 0 | 8 ms | 37 ms |
+| `search` alone, within that run | 30 | 0 | 23 ms | 130 ms |
+| `ask`, 2 users, 75 s: first token | 20 | 0 | 3.9 s | 5.0 s |
+| `ask`, 2 users, 75 s: answer complete | 20 | 0 | 4.4 s | 6.3 s |
+
+These answers come from a short text file, with no page pictures. On long PDFs an answer takes about
+13 s (above).
 
 ## First measurements
 
@@ -139,5 +267,9 @@ guard model; see [guardrails](10_guardrails.md).
 - A small local judge is slow and sometimes returns output Ragas cannot parse; those records
   show as not scored.
 - The sample dataset is twelve questions on one short document: enough to prove the loop, too
-  small to rank two configurations.
+  small to rank two configurations. Use the public datasets for that.
+- The public datasets take hours to index and about 75 minutes to answer on one graphics card.
+  When models are first loaded together, 8 GB can run out and an answer goes out without its
+  pictures; ask a few questions one at a time first, and look for "without the" in the app's log.
+- MMLongBench-Doc and FinanceBench are for non-commercial use.
 - Neither tool runs in CI: both need the stack and a model.

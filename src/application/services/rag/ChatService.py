@@ -193,12 +193,15 @@ class ChatService(BaseService):
         figure next to the passage that refers to it rather than as an
         unrelated source.
         """
+        source = (hit.get("metadata") or {}).get("source") or "unknown"
+        if hit.get("page_label"):
+            source += ", " + parser.get("rag", "source_page_note", {"page": hit["page_label"]})
         block = parser.get(
             "rag",
             "document_prompt",
             {
                 "num": number,
-                "source": (hit.get("metadata") or {}).get("source") or "unknown",
+                "source": source,
                 "content": self._content(parser, hit),
             },
         )
@@ -383,18 +386,17 @@ class ChatService(BaseService):
                 for hit in hits:
                     hit_id = hit.get("id")
                     existing = merged.get(hit_id)
-                    if existing is None or (hit.get("score") or 0) > (existing.get("score") or 0):
-                        # The same figure can come back from both collections
-                        # (its caption from the text one); it stays an image.
-                        if existing is not None and self.is_image(existing) and not self.is_image(hit):
-                            hit = {**hit, "metadata": {**(hit.get("metadata") or {}), "kind": "image"}}
+                    if existing is None:
                         merged[hit_id] = hit
+                        continue
+                    better = max(existing, hit, key=self._strength)
+                    # The same figure can come back from both collections
+                    # (its caption from the text one); it stays an image.
+                    if (self.is_image(existing) or self.is_image(hit)) and not self.is_image(better):
+                        better = {**better, "metadata": {**(better.get("metadata") or {}), "kind": "image"}}
+                    merged[hit_id] = better
 
-            ranked = sorted(
-                merged.values(),
-                key=lambda hit: hit["score"] if hit.get("score") is not None else float("-inf"),
-                reverse=True,
-            )
+            ranked = sorted(merged.values(), key=self._strength, reverse=True)
 
             span.update(output={"candidates": len(ranked)})
 
@@ -403,8 +405,18 @@ class ChatService(BaseService):
 
         return await self._rerank(rerank_query, ranked, top_k)
 
+    @staticmethod
+    def _strength(hit: dict) -> tuple[float, float]:
+        """What hits are ordered by before a reranker sees them.
+
+        The joined rank of hybrid search first; the similarity for hits that
+        have none (pictures, or hybrid search off).
+        """
+        score = hit.get("score")
+        return hit.get("fused_score") or 0.0, score if score is not None else float("-inf")
+
     def _vector_cut(self, ranked: list[dict], top_k: int) -> list[dict]:
-        """The best of *ranked* by vector score alone, for when no reranker scored them.
+        """The best of *ranked* in search order, for when no reranker scored them.
 
         Vector scores from two collections are not comparable, so with no
         reranker to put them on one scale the passages keep their top_k and
@@ -440,10 +452,11 @@ class ChatService(BaseService):
             RERANK_FAILURES.labels(provider).inc()
             self.logger.warning("Rerank failed, keeping vector order: %s", exc)
             tracing.event("rerank.fallback", level="WARNING", metadata={"error": str(exc)[:300]})
-            # The same cut as having no reranker, not hits[:top_k]: *hits* is
-            # sorted on raw scores from both collections, and the picture
-            # embedder scores everything higher (~0.55-0.6 against ~0.4 for
-            # passages), so a plain cut handed every slot to figure captions.
+            # The same cut as having no reranker, not hits[:top_k]: with hybrid
+            # search off, *hits* is sorted on raw scores from both collections,
+            # and the picture embedder scores everything higher (~0.55-0.6
+            # against ~0.4 for passages), so a plain cut handed every slot to
+            # figure captions.
             return self._vector_cut(hits, top_k)
 
         floor = self.settings.RERANK_MIN_SCORE
@@ -473,6 +486,7 @@ class ChatService(BaseService):
         image: tuple[bytes, str] | None = None,
         image_caption: str | None = None,
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None = None,
+        page_image_lookup: Callable[[list[dict]], Awaitable[list]] | None = None,
         link_lookup: Callable[[list[dict]], Awaitable[list[dict]]] | None = None,
         web_search: WebSearchMode | str | bool = WebSearchMode.OFF,
         spoken: bool = False,
@@ -503,7 +517,9 @@ class ChatService(BaseService):
         attached to the answer. *image_lookup* takes the hits and returns
         ``{(asset_id, chunk_order): (bytes, mime)}`` for the image hits, so
         a vision model can see the figures it cites; like page_lookup it is
-        opaque so this class never opens a database. *link_lookup* takes the
+        opaque so this class never opens a database. *page_image_lookup*
+        takes the hits and returns the PDF pages they came from, for a vision
+        model to read (rag/images.py). *link_lookup* takes the
         hits and returns their linked partner chunks (rag/links.py), which
         are appended after them.
 
@@ -591,6 +607,7 @@ class ChatService(BaseService):
                 memory_hits=memory_hits,
                 image=image,
                 image_lookup=image_lookup,
+                page_image_lookup=page_image_lookup,
                 link_lookup=link_lookup,
                 notebook=grounded,
                 web_mode=web_mode if use_web else WebSearchMode.OFF,
@@ -611,18 +628,21 @@ class ChatService(BaseService):
                 yield event
             hits = hits + found[0]
 
+        pages = await self._resolve_pages([hits], page_lookup)
+        pictures, labels = await self._pictures(parser, hits, None, image, image_lookup, page_image_lookup)
+
         system_prompt, user_prompt = self.build_prompt(question, hits, memory_hits, lang)
+        # What the model is asked when it sees no picture, because it has no
+        # vision or its provider turned them away: it reads the caption of the
+        # user's own picture instead, and is not told that any is attached.
+        text_prompt = user_prompt
+        if image_caption:
+            text_prompt += "\n\n" + parser.get("rag", "user_image_note", {"caption": image_caption})
+        user_prompt = self._with_labels(parser, user_prompt, labels) if labels else text_prompt
         if spoken:
             system_prompt += "\n\n" + parser.get("chat", "spoken_style")
 
-        pictures, labels = await self._pictures(parser, hits, None, image, image_lookup)
-        if labels:
-            user_prompt += "\n\n" + parser.get("rag", "images_attached_prompt", {"labels": "; ".join(labels)})
-        elif image_caption:
-            # No vision: the model reads what the picture shows instead.
-            user_prompt += "\n\n" + parser.get("rag", "user_image_note", {"caption": image_caption})
-
-        meta = await self._meta(hits, source_names, page_lookup, memory_hits)
+        meta = self._meta(hits, source_names, pages, memory_hits)
 
         self.logger.info(
             "Answering chat %r (grounded=%s, intent=%s, hits=%d, lang=%s, history=%d, sources=%s, web=%s/%s)",
@@ -644,7 +664,14 @@ class ChatService(BaseService):
         yield meta
 
         async for event in self._stream(
-            searched, system_prompt, user_prompt, history, max_tokens, temperature, images=pictures
+            searched,
+            system_prompt,
+            user_prompt,
+            history,
+            max_tokens,
+            temperature,
+            images=pictures,
+            text_prompt=text_prompt,
         ):
             yield event
 
@@ -742,6 +769,21 @@ class ChatService(BaseService):
 
         return hits
 
+    @staticmethod
+    def _key(hit: dict) -> tuple:
+        metadata = hit.get("metadata") or {}
+        return metadata.get("asset_id"), metadata.get("chunk_order")
+
+    async def _pages(self, hits: list[dict], page_image_lookup) -> list:
+        """The PDF pages behind *hits*; a failure costs the pages, not the answer."""
+        if page_image_lookup is None or not hits:
+            return []
+        try:
+            return await page_image_lookup(hits)
+        except Exception as exc:  # noqa: BLE001
+            self.logger.warning("Could not load the pages of the cited passages: %s", exc)
+            return []
+
     async def _pictures(
         self,
         parser: TemplateParser,
@@ -749,11 +791,15 @@ class ChatService(BaseService):
         numbers: list[int] | None,
         image: tuple[bytes, str] | None,
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None,
+        page_image_lookup: Callable[[list[dict]], Awaitable[list]] | None = None,
     ) -> tuple[list[tuple[bytes, str]], list[str]]:
         """The pictures to attach for a vision model, and a label for each.
 
-        Image hits first, in citation order, then the user's own picture,
-        capped at IMAGE_MAX_PER_ANSWER. Nothing for a model without vision:
+        Image hits first, in citation order, then the PDF pages the hits came
+        from, then the user's own picture. The pages have their own limit
+        (PAGE_IMAGES_PER_ANSWER); the rest is capped at IMAGE_MAX_PER_ANSWER.
+        A figure whose whole page is shown is not sent a second time on its
+        own. Nothing for a model without vision:
         the captions are already in the prompt. A picture that cannot be
         loaded is skipped, never fatal.
         """
@@ -765,7 +811,9 @@ class ChatService(BaseService):
         labels: list[str] = []
 
         numbered = list(zip(numbers or range(1, len(hits) + 1), hits))
-        image_hits = [(number, hit) for number, hit in numbered if self.is_image(hit)]
+        pages = await self._pages(hits, page_image_lookup)
+        shown = {key for page in pages for key in page.keys}
+        image_hits = [(number, hit) for number, hit in numbered if self.is_image(hit) and self._key(hit) not in shown]
         room = cap - (1 if image is not None else 0)
 
         if image_hits and image_lookup is not None and room > 0:
@@ -775,11 +823,15 @@ class ChatService(BaseService):
                 self.logger.warning("Could not load cited pictures: %s", exc)
                 loaded = {}
             for number, hit in image_hits[:room]:
-                metadata = hit.get("metadata") or {}
-                picture = loaded.get((metadata.get("asset_id"), metadata.get("chunk_order")))
+                picture = loaded.get(self._key(hit))
                 if picture is not None:
                     pictures.append(picture)
                     labels.append(f"[{number}]")
+
+        for page in pages:
+            documents = ", ".join(f"[{number}]" for number, hit in numbered if self._key(hit) in page.keys)
+            pictures.append(page.picture)
+            labels.append(parser.get("rag", "page_image_label", {"page": page.label, "documents": documents}))
 
         if image is not None:
             pictures.append(image)
@@ -787,28 +839,41 @@ class ChatService(BaseService):
 
         return pictures, labels
 
-    async def _meta(
+    @staticmethod
+    def _with_labels(parser: TemplateParser, prompt: str, labels: list[str]) -> str:
+        """*prompt*, followed by what each attached picture is, in order."""
+        return prompt + "\n\n" + parser.get("rag", "images_attached_prompt", {"labels": "; ".join(labels)})
+
+    async def _resolve_pages(self, parts: list[list[dict]], page_lookup) -> dict | None:
+        """The page of every hit in *parts* (the first list holds them all).
+
+        Returned for the citations, and noted on each hit as ``page_label`` so
+        the prompt can say it too. One round trip before the first frame, so
+        it is deliberately a single indexed lookup. A failure here costs the
+        page links, nothing else: an unlinked citation is still a citation,
+        and losing the answer over it would be a far worse trade.
+        """
+        if not parts[0] or page_lookup is None:
+            return None
+        try:
+            pages = await page_lookup(parts[0])
+        except Exception as exc:
+            self.logger.warning("Could not resolve citation pages: %s", exc)
+            return None
+
+        for hits in parts:
+            for hit in hits:
+                hit["page_label"] = (pages.get(self._key(hit)) or {}).get("page_label")
+        return pages
+
+    def _meta(
         self,
         hits: list[dict],
         source_names: dict[str, str] | None,
-        page_lookup: Callable[[list[dict]], Awaitable[dict]] | None,
+        pages: dict | None,
         memory_hits: list[dict],
     ) -> dict:
-        """The ``meta`` event: groundedness, citations and memories.
-
-        One round trip before the first frame, and the meta frame is what the
-        UI paints sources from — so it is deliberately kept to a single
-        indexed lookup. A failure here costs the page links, nothing else:
-        an unlinked citation is still a citation, and losing the answer over
-        it would be a far worse trade.
-        """
-        pages = None
-        if hits and page_lookup is not None:
-            try:
-                pages = await page_lookup(hits)
-            except Exception as exc:
-                self.logger.warning("Could not resolve citation pages: %s", exc)
-
+        """The ``meta`` event: groundedness, citations and memories."""
         return {
             "type": "meta",
             "grounded": bool(hits),
@@ -825,9 +890,10 @@ class ChatService(BaseService):
         max_tokens: int | None,
         temperature: float | None,
         images: list[tuple[bytes, str]] | None = None,
+        text_prompt: str | None = None,
     ) -> AsyncIterator[dict]:
         """The final answer as events, through the output guardrail when on."""
-        events = self._generate(system_prompt, user_prompt, history, max_tokens, temperature, images)
+        events = self._generate(system_prompt, user_prompt, history, max_tokens, temperature, images, text_prompt)
 
         if self.output_guardrail is None:
             async for event in events:
@@ -851,8 +917,17 @@ class ChatService(BaseService):
         max_tokens: int | None,
         temperature: float | None,
         images: list[tuple[bytes, str]] | None = None,
+        text_prompt: str | None = None,
     ) -> AsyncIterator[dict]:
-        """Stream the final answer as ``thinking`` / ``delta`` events, then ``done``."""
+        """Stream the final answer as ``thinking`` / ``delta`` events, then ``done``.
+
+        A provider that turns the pictures away (NVIDIA's image screening was
+        down for a day while its text answers worked) is asked again without
+        them, as long as nothing has been shown yet. So is one that ends without
+        a word: Ollama does that when the graphics card has no memory left to
+        read the pictures. ``text_prompt`` is what it
+        is asked then: the prompt without the list of attached pictures.
+        """
         # The system turn leads the history so the provider's _split_system can
         # lift it out for the backends that want it separately.
         messages = [self.generation_client.construct_message(ChatRole.SYSTEM, system_prompt)]
@@ -860,19 +935,30 @@ class ChatService(BaseService):
 
         # None for either falls through to the provider's configured default,
         # so a chat that was never tuned follows .env.
-        async for piece in self.generation_client.stream_text(
-            prompt=user_prompt,
-            chat_history=messages,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            **({"images": images} if images else {}),
-        ):
-            # Reasoning is surfaced under its own event type so the UI can show
-            # it while waiting and keep it out of the stored answer.
-            if piece["kind"] == "thinking":
-                yield {"type": "thinking", "text": piece["text"]}
-            else:
-                yield {"type": "delta", "text": piece["text"]}
+        for attached in [images, None] if images else [None]:
+            started = False
+            try:
+                async for piece in self.generation_client.stream_text(
+                    prompt=user_prompt if attached or text_prompt is None else text_prompt,
+                    chat_history=messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    **({"images": attached} if attached else {}),
+                ):
+                    started = True
+                    # Reasoning is surfaced under its own event type so the UI can show
+                    # it while waiting and keep it out of the stored answer.
+                    if piece["kind"] == "thinking":
+                        yield {"type": "thinking", "text": piece["text"]}
+                    else:
+                        yield {"type": "delta", "text": piece["text"]}
+                if started or not attached:
+                    break
+                self.logger.warning("Answering again without the %d picture(s): the answer was empty", len(attached))
+            except Exception as exc:
+                if started or not attached:
+                    raise
+                self.logger.warning("Answering again without the %d picture(s): %s", len(attached), exc)
 
         yield {"type": "done"}
 
@@ -920,6 +1006,7 @@ class ChatService(BaseService):
         memory_hits: list[dict],
         image: tuple[bytes, str] | None = None,
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None = None,
+        page_image_lookup: Callable[[list[dict]], Awaitable[list]] | None = None,
         link_lookup: Callable[[list[dict]], Awaitable[list[dict]]] | None = None,
         notebook: bool = True,
         web_mode: WebSearchMode = WebSearchMode.OFF,
@@ -990,7 +1077,8 @@ class ChatService(BaseService):
         union, numbers = self.number_globally(parts)
         RETRIEVAL_HITS.observe(len(union))
 
-        meta = await self._meta(union, source_names, page_lookup, memory_hits)
+        pages = await self._resolve_pages([union, *parts], page_lookup)
+        meta = self._meta(union, source_names, pages, memory_hits)
 
         self.logger.info(
             "Answering chat %r (grounded=%s, intent=complex, parts=%d, hits=%d, lang=%s)",
@@ -1015,7 +1103,9 @@ class ChatService(BaseService):
         answers: list[str | None] = [None] * total
         tasks = {
             asyncio.create_task(
-                self._subanswer(parser, query, hits, part_numbers, lang, temperature, image, image_lookup)
+                self._subanswer(
+                    parser, query, hits, part_numbers, lang, temperature, image, image_lookup, page_image_lookup
+                )
             ): index
             for index, (query, hits, part_numbers) in enumerate(zip(queries, parts, numbers))
         }
@@ -1088,6 +1178,7 @@ class ChatService(BaseService):
         temperature: float | None,
         image: tuple[bytes, str] | None = None,
         image_lookup: Callable[[list[dict]], Awaitable[dict]] | None = None,
+        page_image_lookup: Callable[[list[dict]], Awaitable[list]] | None = None,
     ) -> str:
         """A short, cited answer to one part, from that part's passages only.
 
@@ -1110,19 +1201,29 @@ class ChatService(BaseService):
             documents = "\n\n".join(self._document(parser, number, hit, numbered) for number, hit in numbered)
             prompt, prompt_ref = parser.get_with_ref("rag", "subanswer_prompt", {"question": query})
 
-            pictures, labels = await self._pictures(parser, hits, numbers, image, image_lookup)
-            if labels:
-                prompt += "\n\n" + parser.get("rag", "images_attached_prompt", {"labels": "; ".join(labels)})
+            pictures, labels = await self._pictures(parser, hits, numbers, image, image_lookup, page_image_lookup)
+            with_pictures = self._with_labels(parser, prompt, labels) if labels else prompt
 
-            try:
+            async def ask(prompt: str, **attached) -> str:
                 with tracing.linked_prompt(prompt_ref):
-                    answer = await self.planner_client.generate_text(
+                    return await self.planner_client.generate_text(
                         prompt=f"{documents}\n\n{prompt}",
                         chat_history=[self.planner_client.construct_message(ChatRole.SYSTEM, system_prompt)],
                         max_tokens=self.settings.AGENTIC_SUBANSWER_MAX_TOKENS,
                         temperature=temperature,
-                        **({"images": pictures} if pictures else {}),
+                        **attached,
                     )
+
+            try:
+                try:
+                    answer = await ask(with_pictures, **({"images": pictures} if pictures else {}))
+                    if pictures and not (answer or "").strip():
+                        raise RuntimeError("the answer was empty")
+                except Exception as exc:
+                    if not pictures:
+                        raise
+                    self.logger.warning("Sub-answer again without the pictures: %s", exc)
+                    answer = await ask(prompt)
             except Exception as exc:
                 self.logger.warning("Sub-answer failed for one part; reporting it as not covered: %s", exc)
                 span.update(level="WARNING", status_message=str(exc)[:300])

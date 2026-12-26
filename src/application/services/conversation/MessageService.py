@@ -102,6 +102,13 @@ class MessageService(BaseService):
 
         return lambda hits: load_hit_images(self.db, hits)
 
+    def page_image_lookup(self):
+        """The callable `ChatService.answer_stream` uses to show the pages its passages came from."""
+        from ..rag.images import load_hit_pages
+
+        limit = self.settings.PAGE_IMAGES_PER_ANSWER
+        return lambda hits: load_hit_pages(self.db, hits, limit)
+
     def link_lookup(self):
         """The callable `ChatService.answer_stream` uses to bring a hit's linked partners."""
         from ..rag.links import expand_links

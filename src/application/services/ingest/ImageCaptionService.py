@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 
 from application.prompts.template_parser import TemplateParser
 from shared.utils import get_logger, tracing
@@ -163,8 +164,12 @@ class ImageCaptionService:
         text = " ".join(text.split())
         return text[:MAX_CAPTION_CHARS] or None
 
-    async def caption(self, pages: list[dict]) -> int:
-        """Fill ``region["caption"]`` for every region on *pages*. Returns how many the model wrote."""
+    async def caption(self, pages: list[dict], deadline: float | None = None) -> int:
+        """Fill ``region["caption"]`` for every region on *pages*. Returns how many the model wrote.
+
+        At *deadline* (``time.monotonic()``) whatever is still waiting for the
+        model takes the nearby text instead; captions already written stay.
+        """
         jobs = [(page, region) for page in pages for region in page.get("images") or []]
         if not jobs:
             return 0
@@ -175,10 +180,20 @@ class ImageCaptionService:
             async with gate:
                 return await self._one(page, region)
 
-        results = await asyncio.gather(*(run(page, region) for page, region in jobs))
+        tasks = [asyncio.create_task(run(page, region)) for page, region in jobs]
+        try:
+            left = None if deadline is None else max(deadline - time.monotonic(), 0)
+            _, late = await asyncio.wait(tasks, timeout=left)
+            if late:
+                logger.warning("Out of time for %d of %d caption(s); using nearby text", len(late), len(jobs))
+        finally:
+            for task in tasks:
+                task.cancel()
+            results = await asyncio.gather(*tasks, return_exceptions=True)
 
         written = 0
-        for (page, region), text in zip(jobs, results):
+        for (page, region), result in zip(jobs, results):
+            text = result if isinstance(result, str) else None
             if text:
                 region["caption"] = text
                 written += 1

@@ -1,17 +1,37 @@
 @startuml
 !include ../_style.iuml
-title Evaluation and load — Ragas scores the deployed system, Locust loads it
+title Evaluation and load — public datasets and Ragas score the deployed system, Locust loads it
 autonumber "<b>0"
 
 actor "Developer" as dev
-participant "ragas_eval.py\n(evals/)" as eval
+participant "retrieval_eval.py\nanswer_eval.py\nragas_eval.py" as eval
 participant "NotebookClient\n(plain HTTP)" as client
 participant "Running stack\n(nginx → API → workers)" as app
 participant "Judge model\n(Ollama or OpenAI-compatible)" as judge
 collections "evals/reports/" as out
 participant "locustfile.py\nN × NotebookUser" as locust
 
-== answer quality (Ragas) ==
+== search quality (public datasets, no judge) ==
+dev -> eval : fetch_datasets.py, then retrieval_eval.py <dataset>
+eval -> client : one notebook per dataset (remembered), upload, wait
+loop each question, each setup (vector, hybrid, + rerank)
+  client -> app : POST /nlp/index/search/{id} {hybrid, rerank, asset_ids}
+  app --> client : passages with their pages
+end
+eval -> out : recall@k, hit@k, MRR against the pages people marked
+
+== answer quality (public datasets) ==
+dev -> eval : answer_eval.py ask | grade | report <dataset>
+loop each question (saved at once, so a stopped run continues)
+  client -> app : POST /chat/chats/{id}/message\n{asset_ids, use_history: false} (SSE)
+end
+loop each answer
+  eval -> judge : MMLongBench: extract the short answer;\nFinanceBench: correct, wrong or refused
+  judge --> eval : MMLongBench's own rules then score it
+end
+eval -> out : answers_*, grades_*, result_*.json
+
+== answer quality (Ragas, the sample dataset) ==
 dev -> eval : uv run --project evals python evals/ragas_eval.py
 eval -> client : sign_in (sign up on first use)
 client -> app : POST /auth/login
@@ -33,7 +53,7 @@ eval -> out : ragas_<time>.json (per question + means)
 eval --> dev : exit 1 if a mean is under --min
 
 == load (Locust) ==
-dev -> locust : uv run --project evals locust -f evals/locustfile.py --tags …
+dev -> locust : uv run ~--project evals locust -f evals/locustfile.py ~--tags …
 locust -> app : POST /auth/login (each user, once)
 loop for the run time, per user
   locust -> app : browse: notebook, assets, messages, indexing

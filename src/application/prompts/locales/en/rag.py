@@ -277,8 +277,17 @@ footer_prompt = "\n".join(
 image_content_prompt = "[Image] {caption}"
 
 # Appended when pictures are attached to the request, so the model can tell
-# them apart and cite each by its document number.
+# them apart and cite each by its document number. A longer version, with rules
+# for reading charts and tables and the number printed on each page, was
+# measured on 237 questions and scored no better (docs/features/17).
 images_attached_prompt = "The images attached to this message are, in order: {labels}."
+
+# Follows a document's source when it came from a numbered page, so the model
+# can answer a question that names one.
+source_page_note = "page {page}"
+
+# The label for a whole PDF page, with the documents that were taken from it.
+page_image_label = "page {page}, where {documents} came from"
 
 # The label for a picture the user attached to their own question.
 user_image_label = "the image the user attached to their question"

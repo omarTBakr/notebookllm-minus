@@ -54,7 +54,7 @@ package "application.services.ingest" {
     +max_repeat
   }
   class ImageCaptionService {
-    +caption(pages): int
+    +caption(pages, deadline): int
   }
   class "caption helpers" as CapFns <<module>> {
     +nearby_text(page, bbox)
@@ -83,14 +83,16 @@ package "application.services.rag" {
   class ChatService {
     +image_index: ImageIndexService | None
     +vision: bool
-    +answer_stream(..., image, image_caption, image_lookup, link_lookup)
+    +answer_stream(..., image, image_caption, image_lookup, page_image_lookup, link_lookup)
     -_image_search(...)
     -_with_partners(hits, link_lookup)
-    -_pictures(hits, numbers, image, image_lookup)
+    -_pictures(hits, numbers, image, image_lookup, page_image_lookup)
+    -_with_labels(parser, prompt, labels)
     -_document(parser, number, hit, numbered)
   }
   class "images" as ImgFns <<module>> {
     +load_hit_images(db, hits)
+    +load_hit_pages(db, hits, limit): PagePicture[]
     +load_chunk_image(db, asset, order)
   }
   class "links" as LinkFns <<module>> {
@@ -130,7 +132,7 @@ Regions --> SharedImages
 Regions ..> FigureRules
 ChatService --> ImageIndexService
 ChatService --> LLMChattingInterface : images when vision
-ChatService ..> ImgFns : via image_lookup
+ChatService ..> ImgFns : via image_lookup,\npage_image_lookup
 ChatService ..> LinkFns : via link_lookup
 Linker ..> LinkRules
 "assemble_chunks_task" ..> Linker : after numbering the image chunks

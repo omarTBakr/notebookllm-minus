@@ -6,6 +6,8 @@ the application never imports qdrant_client directly.
 """
 
 import uuid
+import zlib
+from collections import Counter
 from pathlib import Path
 from time import perf_counter
 
@@ -14,10 +16,19 @@ from qdrant_client import AsyncQdrantClient, models  # ty: ignore[unresolved-imp
 from shared.enums import DISTANCE_METHOD_TO_QDRANT, DistanceMethod, IndexType
 from shared.exceptions import DbConnectionError, DbError, UnsupportedProviderError
 from shared.utils import get_logger
+from shared.utils.keywords import keywords
 
 from ..interfaces.vector_repository import VectorRepository
 
 _ID_NAMESPACE = uuid.NAMESPACE_OID
+
+# The sparse vector beside the (unnamed) dense one: keyword search. Qdrant
+# multiplies in each word's rarity itself (Modifier.IDF); the rest of BM25 is
+# the weight stored per word, which needs a typical passage length up front.
+_KEYWORDS = "keywords"
+_K1 = 1.2
+_B = 0.75
+_TYPICAL_WORDS = 110
 
 
 class QdrantVectorRepository(VectorRepository):
@@ -44,6 +55,7 @@ class QdrantVectorRepository(VectorRepository):
         self.distance_method = DistanceMethod(distance_method)
         self.index_type = IndexType(index_type)
         self.client: AsyncQdrantClient | None = None
+        self._has_keywords: dict[str, bool] = {}
         self.logger = get_logger(type(self).__module__)
 
     # --- lifecycle -----------------------------------------------------------
@@ -124,7 +136,9 @@ class QdrantVectorRepository(VectorRepository):
                 # create_index(). This is Qdrant's own documented bulk-upload
                 # pattern (indexing_threshold=0 means "never auto-index").
                 optimizers_config=models.OptimizersConfigDiff(indexing_threshold=0),
+                sparse_vectors_config={_KEYWORDS: models.SparseVectorParams(modifier=models.Modifier.IDF)},
             )
+            self._has_keywords[collection_name] = True
         except Exception as exc:
             raise DbError(f"create_collection({collection_name!r}) failed: {exc}") from exc
         self.logger.info(
@@ -170,6 +184,7 @@ class QdrantVectorRepository(VectorRepository):
         client = self._require_client()
         try:
             deleted = await client.delete_collection(collection_name=collection_name)
+            self._has_keywords.pop(collection_name, None)
         except Exception as exc:
             raise DbError(f"delete_collection({collection_name!r}) failed: {exc}") from exc
         self.logger.info("Deleted collection %r", collection_name)
@@ -185,6 +200,7 @@ class QdrantVectorRepository(VectorRepository):
         metadata: list[dict] | None = None,
         record_ids: list[str] | None = None,
         batch_size: int = 64,
+        keyword_texts: list[str] | None = None,
     ) -> bool:
         client = self._require_client()
         if len(texts) != len(vectors):
@@ -196,10 +212,13 @@ class QdrantVectorRepository(VectorRepository):
         if not texts:
             return True
 
+        with_keywords = await self._supports_keywords(collection_name)
+        words = keyword_texts or texts
+
         points = [
             models.PointStruct(
                 id=self._point_id(record_ids[i] if record_ids else None),
-                vector=vectors[i],
+                vector={"": vectors[i], _KEYWORDS: self._sparse(words[i])} if with_keywords else vectors[i],
                 payload={"text": texts[i], "metadata": metadata[i] if metadata else {}},
             )
             for i in range(len(texts))
@@ -275,6 +294,72 @@ class QdrantVectorRepository(VectorRepository):
         if not hits:
             self.logger.warning("search_by_vector returned no hits from %r", collection_name)
         return hits
+
+    async def _supports_keywords(self, collection_name: str) -> bool:
+        """Whether the collection was created with the sparse vector.
+
+        Qdrant cannot add one to an existing collection, so a notebook indexed
+        before keyword search keeps vector search until it is re-indexed.
+        """
+        if collection_name not in self._has_keywords:
+            try:
+                info = await self._require_client().get_collection(collection_name=collection_name)
+            except Exception as exc:
+                raise DbError(f"get_collection({collection_name!r}) failed: {exc}") from exc
+            self._has_keywords[collection_name] = _KEYWORDS in (info.config.params.sparse_vectors or {})
+        return self._has_keywords[collection_name]
+
+    @staticmethod
+    def _sparse(text: str) -> models.SparseVector:
+        """A passage as word weights: BM25 without the rarity, which Qdrant adds."""
+        words = keywords(text)
+        length = _K1 * (1 - _B + _B * len(words) / _TYPICAL_WORDS)
+        weights: dict[int, float] = {}
+        for word, times in Counter(words).items():
+            # A stable number per word; Python's own hash() changes per process.
+            index = zlib.crc32(word.encode())
+            weights[index] = weights.get(index, 0.0) + times * (_K1 + 1) / (times + length)
+        return models.SparseVector(indices=list(weights), values=list(weights.values()))
+
+    async def search_by_keywords(
+        self,
+        collection_name: str,
+        query: str,
+        limit: int = 5,
+        asset_ids: list[str] | None = None,
+    ) -> list[dict]:
+        indices = sorted({zlib.crc32(word.encode()) for word in keywords(query)})
+        if not indices or not await self.collection_exists(collection_name):
+            return []
+        if not await self._supports_keywords(collection_name):
+            return []
+
+        query_filter = None
+        if asset_ids:
+            query_filter = models.Filter(
+                must=[models.FieldCondition(key="metadata.asset_id", match=models.MatchAny(any=list(asset_ids)))]
+            )
+        try:
+            response = await self._require_client().query_points(
+                collection_name=collection_name,
+                query=models.SparseVector(indices=indices, values=[1.0] * len(indices)),
+                using=_KEYWORDS,
+                limit=limit,
+                with_payload=True,
+                query_filter=query_filter,
+            )
+        except Exception as exc:
+            raise DbError(f"search_by_keywords in {collection_name!r} failed: {exc}") from exc
+        return [
+            {
+                "id": p.id,
+                "score": p.score,
+                "text": (p.payload or {}).get("text"),
+                "metadata": (p.payload or {}).get("metadata", {}),
+            }
+            for p in response.points
+            if p.score > 0
+        ]
 
     # --- helpers -------------------------------------------------------------
 

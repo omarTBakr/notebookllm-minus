@@ -200,6 +200,10 @@ image_content_prompt = "[صورة] {caption}"
 
 images_attached_prompt = "الصور المرفقة بهذه الرسالة، بالترتيب: {labels}."
 
+source_page_note = "الصفحة {page}"
+
+page_image_label = "الصفحة {page}، ومنها {documents}"
+
 user_image_label = "الصورة التي أرفقها المستخدم بسؤاله"
 
 user_image_note = "[صورة مرفقة: {caption}]"

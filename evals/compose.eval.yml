@@ -1,0 +1,29 @@
+# Settings for an evaluation run only, over Docker/docker-compose.yml:
+#
+#   cd Docker && docker compose -f docker-compose.yml -f ../evals/compose.eval.yml up -d
+#
+# - 16 of MMLongBench's 135 PDFs are larger than the app's 10 MB default.
+# - With Langfuse configured but not running, every prompt lookup waits for it
+#   to time out, which made reading a PDF with pictures several times slower.
+# - EVAL_RERANKER_URL points the app at the same reranker model served from the
+#   graphics card (evals/reranker-gpu.sh): 0.14 s for 20 passages, against 4 s
+#   on the CPU. Docker Desktop's containers cannot use the card themselves.
+x-eval: &eval
+  environment:
+    MAX_FILE_SIZE: "62914560"
+    LANGFUSE_ENABLED: "false"
+    LANGFUSE_PROMPTS_ENABLED: "false"
+    INDEX_TITLES_ENABLED: "${EVAL_INDEX_TITLES:-false}"
+    EMBEDDING_BACKEND: "${EVAL_EMBEDDING_BACKEND:-ollama}"
+    EMBEDDING_MODEL_ID: "${EVAL_EMBEDDING_MODEL:-nomic-embed-text}"
+    EMBEDDING_MODEL_SIZE: "${EVAL_EMBEDDING_SIZE:-768}"
+    RETRIEVAL_TOP_K: "${EVAL_TOP_K:-5}"
+    AGENTIC_RAG_ENABLED: "${EVAL_PLANNING:-true}"
+    PAGE_IMAGES_PER_ANSWER: "${EVAL_PAGE_IMAGES:-5}"
+    RERANKER_URL: "${EVAL_RERANKER_URL:-http://reranker:8080}"
+
+services:
+  fastapi: *eval
+  celery-process: *eval
+  celery-postprocess: *eval
+  celery-index: *eval

@@ -65,6 +65,11 @@ def memory_service(request: Request, chat=None) -> MemoryService:
     )
 
 
+def reranker(request: Request):
+    """The cross-encoder answers are ordered with; a pass-through when it is off."""
+    return request.app.providers.reranker()
+
+
 def image_index_service(request: Request):
     """The notebook image index, or None when MULTIMODAL_ENABLED is off."""
     embedder = request.app.providers.image_embedding()

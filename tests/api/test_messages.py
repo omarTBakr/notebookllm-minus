@@ -258,3 +258,27 @@ async def test_with_the_web_off_it_is_not_searched(client, seed, fake_providers)
     await client.post("/chat/chats/c1/message", json={"text": "what is new in halden?"})
 
     assert backend.queries == []
+
+
+async def test_a_question_can_ignore_history_and_name_its_sources(client, seed, fake_db, monkeypatch):
+    """What the evaluation asks with: hundreds of questions share a notebook,
+    and none may be answered in the light of the one before it."""
+    from application.services.rag.ChatService import ChatService
+
+    asked = []
+
+    async def answer_stream(self, **kwargs):
+        asked.append(kwargs)
+        yield {"type": "meta", "grounded": False, "citations": []}
+        yield {"type": "delta", "text": "ok"}
+
+    monkeypatch.setattr(ChatService, "answer_stream", answer_stream)
+    await fake_db.messages().create_message(
+        Message(message_id="m0", chat_id="c1", role=ChatRole.USER, content="an earlier question")
+    )
+
+    await client.post("/chat/chats/c1/message", json={"text": "one"})
+    await client.post("/chat/chats/c1/message", json={"text": "two", "use_history": False, "asset_ids": ["a1"]})
+
+    assert asked[0]["history"] and asked[0]["asset_ids"] is None
+    assert asked[1]["history"] == [] and asked[1]["asset_ids"] == ["a1"]

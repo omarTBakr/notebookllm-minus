@@ -1,4 +1,6 @@
+import asyncio
 import uuid
+from collections import defaultdict
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects import postgresql
@@ -9,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from shared.enums import DISTANCE_METHOD_TO_PGVECTOR, DistanceMethod, IndexType
 from shared.exceptions import DbError
 from shared.utils import get_logger
+from shared.utils.keywords import keywords
 
 from ..interfaces.vector_repository import VectorRepository
 from .base_repository import PostgresBaseRepository
@@ -16,6 +19,11 @@ from .base_repository import PostgresBaseRepository
 # The identifier quoter for Postgres. Table names below are built from
 # collection names, so they go through this rather than into an f-string raw.
 _PREPARER = postgresql.dialect().identifier_preparer
+
+# BM25's usual constants: how fast repeats of a word stop counting, and how
+# much a passage's length is held against it.
+_K1 = 1.2
+_B = 0.75
 
 
 class PostgresVectorRepository(PostgresBaseRepository, VectorRepository):
@@ -42,6 +50,9 @@ class PostgresVectorRepository(PostgresBaseRepository, VectorRepository):
         self.distance_method = DistanceMethod(distance_method)
         self.index_type = IndexType(index_type)
         self.logger = get_logger(type(self).__module__)
+        # Tables this process has checked for the keyword columns.
+        self._keyword_ready: set[str] = set()
+        self._keyword_lock = asyncio.Lock()
 
     def _table_name(self, collection_name: str) -> str:
         """Sanitize collection name for use as a table name."""
@@ -178,9 +189,12 @@ class PostgresVectorRepository(PostgresBaseRepository, VectorRepository):
                             id VARCHAR(200) PRIMARY KEY,
                             embedding VECTOR({embedding_size}),
                             text TEXT,
-                            metadata JSONB
+                            metadata JSONB,
+                            keywords TSVECTOR,
+                            keyword_count INTEGER
                         )
                         """))
+                await db.execute(text(self._keyword_index_ddl(collection_name)))
 
             return True
         except SQLAlchemyError as exc:
@@ -274,11 +288,14 @@ class PostgresVectorRepository(PostgresBaseRepository, VectorRepository):
         metadata: list[dict] | None = None,
         record_ids: list[str] | None = None,
         batch_size: int = 64,
+        keyword_texts: list[str] | None = None,
     ) -> bool:
         if not texts:
             return True
 
+        await self._ensure_keywords(collection_name)
         table = self._quoted_table(collection_name)
+        words = [keywords(value) for value in (keyword_texts or texts)]
 
         rows = []
         for i in range(len(texts)):
@@ -289,16 +306,20 @@ class PostgresVectorRepository(PostgresBaseRepository, VectorRepository):
                     "embedding": self._vector_literal(vectors[i]),
                     "text": texts[i],
                     "metadata": metadata[i] if metadata else {},
+                    "keywords": self._tsvector_literal(words[i]),
+                    "keyword_count": len(words[i]),
                 }
             )
 
         statement = text(f"""
-            INSERT INTO {table} (id, embedding, text, metadata)
-            VALUES (:id, (:embedding)::vector, :text, :metadata)
+            INSERT INTO {table} (id, embedding, text, metadata, keywords, keyword_count)
+            VALUES (:id, (:embedding)::vector, :text, :metadata, (:keywords)::tsvector, :keyword_count)
             ON CONFLICT (id) DO UPDATE
             SET embedding = EXCLUDED.embedding,
                 text = EXCLUDED.text,
-                metadata = EXCLUDED.metadata
+                metadata = EXCLUDED.metadata,
+                keywords = EXCLUDED.keywords,
+                keyword_count = EXCLUDED.keyword_count
             """).bindparams(bindparam("metadata", type_=JSONB))
 
         try:
@@ -403,3 +424,170 @@ class PostgresVectorRepository(PostgresBaseRepository, VectorRepository):
                 ]
         except SQLAlchemyError as exc:
             raise DbError(f"Failed to search in {collection_name}: {exc}") from exc
+
+    # --- keyword search --------------------------------------------------------
+
+    def _keyword_index_ddl(self, collection_name: str) -> str:
+        index = _PREPARER.quote(f"idx_{self._table_name(collection_name)}_keywords")
+        return f"CREATE INDEX IF NOT EXISTS {index} ON {self._quoted_table(collection_name)} USING gin (keywords)"
+
+    @staticmethod
+    def _quote_lexeme(word: str) -> str:
+        """A word as it is written inside a tsvector or tsquery literal."""
+        return "'" + word.replace("\\", "\\\\").replace("'", "''") + "'"
+
+    @classmethod
+    def _tsvector_literal(cls, words: list[str]) -> str:
+        """The words with their positions, in tsvector's text format.
+
+        Built here rather than with to_tsvector so that the one splitter in
+        shared/utils/keywords.py decides what a word is, for Arabic as for
+        English. The positions are kept because they are the word counts.
+        """
+        positions: dict[str, list[int]] = defaultdict(list)
+        for position, word in enumerate(words, start=1):
+            # Postgres stores no position past 16383 and at most 255 of them.
+            if position < 16384 and len(positions[word]) < 255:
+                positions[word].append(position)
+        return " ".join(f"{cls._quote_lexeme(w)}:{','.join(map(str, at))}" for w, at in positions.items() if at)
+
+    async def _ensure_keywords(self, collection_name: str) -> None:
+        """Give a table made before keyword search its keyword columns, filled in.
+
+        Once per table and process. The words come from the stored text, so an
+        old notebook needs no new embeddings; a table that is already complete
+        costs one query.
+
+        The API and the workers can meet the same old table together, so the
+        work is done under an advisory lock: one fills it in, the others wait
+        and find it complete. It is a lock on the name and not on the table,
+        which stays readable meanwhile. The asyncio lock keeps this process to
+        one waiting connection, or the waiters could use up the pool that the
+        one doing the work needs.
+        """
+        name = self._table_name(collection_name)
+        if name in self._keyword_ready:
+            return
+
+        async with self._keyword_lock:
+            if name in self._keyword_ready:
+                return
+            try:
+                async with self.session_factory.begin() as guard:
+                    await guard.execute(text("SELECT pg_advisory_xact_lock(hashtext(:name))"), {"name": name})
+                    filled = await self._fill_keywords(collection_name)
+            except SQLAlchemyError as exc:
+                raise DbError(f"Failed to prepare keyword search in {collection_name}: {exc}") from exc
+            self._keyword_ready.add(name)
+
+        if filled:
+            self.logger.info("Added keyword search to %r (%d passages)", collection_name, filled)
+
+    async def _fill_keywords(self, collection_name: str, batch_size: int = 500) -> int:
+        """Add the columns and the index if they are missing; how many rows were filled in."""
+        table = self._quoted_table(collection_name)
+
+        async with self.session_factory() as db:
+            has_columns = await db.scalar(
+                text(
+                    "SELECT EXISTS (SELECT FROM information_schema.columns "
+                    "WHERE table_name = :name AND column_name = 'keyword_count')"
+                ),
+                {"name": self._table_name(collection_name)},
+            )
+
+        if not has_columns:
+            async with self.session_factory.begin() as db:
+                await db.execute(
+                    text(
+                        f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS keywords TSVECTOR, "
+                        "ADD COLUMN IF NOT EXISTS keyword_count INTEGER"
+                    )
+                )
+
+        filled = 0
+        while True:
+            async with self.session_factory.begin() as db:
+                result = await db.execute(
+                    text(f"SELECT id, text FROM {table} WHERE keyword_count IS NULL LIMIT :limit"),
+                    {"limit": batch_size},
+                )
+                rows = result.mappings().all()
+                if not rows:
+                    break
+                words = [keywords(row["text"]) for row in rows]
+                await db.execute(
+                    text(f"UPDATE {table} SET keywords = (:keywords)::tsvector, keyword_count = :count WHERE id = :id"),
+                    [
+                        {"id": row["id"], "keywords": self._tsvector_literal(w), "count": len(w)}
+                        for row, w in zip(rows, words)
+                    ],
+                )
+                filled += len(rows)
+
+        async with self.session_factory.begin() as db:
+            await db.execute(text(self._keyword_index_ddl(collection_name)))
+
+        return filled
+
+    async def search_by_keywords(
+        self,
+        collection_name: str,
+        query: str,
+        limit: int = 5,
+        asset_ids: list[str] | None = None,
+    ) -> list[dict]:
+        words = sorted(set(keywords(query)))
+        if not words or not await self.collection_exists(collection_name):
+            return []
+
+        await self._ensure_keywords(collection_name)
+        table = self._quoted_table(collection_name)
+
+        params = {"words": words, "query": " | ".join(map(self._quote_lexeme, words)), "limit": limit}
+        scope = "TRUE"
+        if asset_ids:
+            scope = "metadata->>'asset_id' = ANY(:asset_ids)"
+            params["asset_ids"] = list(asset_ids)
+
+        # BM25 in SQL. `matched` holds every passage with at least one of the
+        # words, so counting its rows per word is the exact document frequency.
+        statement = text(f"""
+            WITH corpus AS (
+                SELECT count(*)::float AS passages, greatest(avg(keyword_count), 1)::float AS mean_length
+                FROM {table} WHERE {scope}
+            ),
+            matched AS (
+                SELECT id, keyword_count, word.lexeme, cardinality(word.positions)::float AS times
+                FROM {table}, unnest(keywords) AS word
+                WHERE keywords @@ (:query)::tsquery AND word.lexeme = ANY(:words) AND {scope}
+            ),
+            rarity AS (
+                SELECT lexeme, ln(1 + (max(passages) - count(*) + 0.5) / (count(*) + 0.5)) AS weight
+                FROM matched, corpus GROUP BY lexeme
+            ),
+            ranked AS (
+                SELECT id, sum(
+                    weight * times * {_K1 + 1}
+                    / (times + {_K1} * ({1 - _B} + {_B} * keyword_count / mean_length))
+                ) AS score
+                FROM matched JOIN rarity USING (lexeme), corpus
+                GROUP BY id ORDER BY score DESC, id LIMIT :limit
+            )
+            SELECT id, text, metadata, score FROM ranked JOIN {table} USING (id) ORDER BY score DESC, id
+            """)
+
+        try:
+            async with self.session_factory() as db:
+                result = await db.execute(statement, params)
+                return [
+                    {
+                        "id": row["id"],
+                        "score": float(row["score"]),
+                        "text": row["text"],
+                        "metadata": row["metadata"] or {},
+                    }
+                    for row in result.mappings().all()
+                ]
+        except SQLAlchemyError as exc:
+            raise DbError(f"Failed to search keywords in {collection_name}: {exc}") from exc

@@ -22,14 +22,25 @@ DbFactory ..> DbProvider : DOCUMENT_DB_BACKEND
 
 interface VectorRepository {
   +create_collection(name, size)
-  +upsert(...)
+  +upsert(..., keyword_texts)
   +search_by_vector(name, vector, limit, asset_ids): list[hit]
+  +search_by_keywords(name, query, limit, asset_ids): list[hit]
   +build_index(name)
 }
-class QdrantVectorRepository
-class PostgresVectorRepository
+class QdrantVectorRepository {
+  "keywords" sparse vector, IDF by Qdrant
+}
+class PostgresVectorRepository {
+  keywords TSVECTOR + GIN, BM25 in SQL
+  -_ensure_keywords(name): fills in an older table
+}
+class "shared.utils.keywords" as Keywords <<module>> {
+  +keywords(text): list[str]
+}
 VectorRepository <|.. QdrantVectorRepository
 VectorRepository <|.. PostgresVectorRepository
+QdrantVectorRepository ..> Keywords : one splitter for\nEnglish and Arabic
+PostgresVectorRepository ..> Keywords
 
 interface "XRepository\n(User, Session, Chat, Message,\nProject, Asset, Chunk, Task,\nArtifact, Digest, IngestBatch, PersonalUserInfo,\nAppSettings)" as XRepo
 class "MongoXRepository" as MongoX

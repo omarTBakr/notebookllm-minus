@@ -145,13 +145,25 @@ async def index_info(project_id: str, http_request: Request):
 
 @nlp_router.post("/index/search/{project_id}")
 async def search_index(project_id: str, request: SearchRequest, http_request: Request):
-    """Semantic search over a project's indexed chunks."""
+    """Search a project's indexed chunks: by meaning, and by words unless switched off."""
     logger.debug("Index search requested for project %r (limit=%d)", project_id, request.limit)
 
     await deps.index_service(http_request).require_project(project_id)
 
     controller = await deps.nlp_service_for_project(http_request, project_id)
-    hits = await controller.search(project_id, request.text, request.limit)
+    reranker = deps.reranker(http_request) if request.rerank else None
+    reranking = reranker is not None and reranker.ENABLED
+
+    hits = await controller.search(
+        project_id,
+        request.text,
+        max(request.limit, get_settings().RERANK_CANDIDATES) if reranking else request.limit,
+        asset_ids=request.asset_ids,
+        hybrid=request.hybrid,
+    )
+    if reranking:
+        ranked = await reranker.rerank(request.text, [hit.get("text") or "" for hit in hits], top_n=request.limit)
+        hits = [{**hits[index], "rerank_score": score} for index, score in ranked]
 
     return JSONResponse(
         status_code=200,
@@ -160,6 +172,7 @@ async def search_index(project_id: str, request: SearchRequest, http_request: Re
             "collection": controller.collection_name(project_id),
             "query": request.text,
             "limit": request.limit,
+            "reranked": reranking,
             "hits_found": len(hits),
             "results": hits,
         },

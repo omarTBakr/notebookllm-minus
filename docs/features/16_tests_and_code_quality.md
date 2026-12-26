@@ -30,6 +30,7 @@ uv run pytest -q ../tests -p no:cacheprovider --ignore=../tests/frontend; echo "
 | `tests/providers/`, `tests/observability/`, `tests/tasks/`, `tests/domain/` | catalogues, tracing and pricing, jobs, pure logic |
 | `tests/configuration/` | env examples against `Settings`, in both directions; compose paths |
 | `tests/architecture/test_layering.py` | fails the build if a tier imports one it should not |
+| `tests/retrieval/` | the real search code over a small invented corpus with stored embeddings, so search quality is checked with no model; also run on every push by `.github/workflows/search-check.yml` |
 | `tests/evals/` | the pure parts of the evaluation tooling |
 | `tests/voice/` | voice mode: the sentence buffer, VoiceSession against a fake speech service, the WebSocket against the real app |
 | `tests/frontend/` | progress, markdown, citation labels, attachments, the auth form, voice mode's PCM and event queue, model ids (the picker's `:latest` match) (`node --test`) |

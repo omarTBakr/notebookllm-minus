@@ -29,7 +29,7 @@ route -> chat : answer_stream(question, image, image_caption, image_lookup)
 
 chat -> chat : guard + plan on question + caption
 par per sub-query
-  chat -> nlp : text search
+  chat -> nlp : text search (vectors + BM25, joined by rank)
   chat -> img : search(text=sub-query)
   img -> embed : embed text into the picture space
 else attached picture
@@ -50,8 +50,12 @@ chat --> ui : meta (citations, kind = image | text, linked_to = n)
 ui -> route : GET .../chunks/{n}/image (thumbnail)
 
 alt model has vision
-  chat -> chat : image_lookup: crop cited figures from their assets
-  chat -> llm : prompt ("[Image] caption" per figure,\n"## Document 4 (belongs with Document 2)" for a partner)\n+ pictures + "attached, in order: [2]; the user's image"
+  chat -> chat : page_image_lookup: draw the PDF pages the passages came from,\neach once, best first, up to PAGE_IMAGES_PER_ANSWER
+  chat -> chat : image_lookup: crop cited figures from their assets\n(not a figure whose whole page is shown)
+  chat -> llm : prompt ("[Image] caption" per figure,\n"## Document 4 (belongs with Document 2)" for a partner)\n+ pictures + "attached, in order: [2]; page 14, where [1], [3] came from; the user's image"
+  opt the provider turns the pictures away, nothing shown yet
+    chat -> llm : the same question without pictures,\nand without the line that lists them
+  end
 else no vision
   chat -> llm : prompt with captions only
 end

@@ -11,7 +11,7 @@ Arabic and English alike.
 - `src/application/providers/reranking/`: `RerankerInterface`, `LlamaCppRerankerProvider`,
   `TEIRerankerProvider` and a factory. With `RERANKER_ENABLED` off the factory builds a
   pass-through and retrieval behaves exactly as before.
-- Vector search fetches `RERANK_CANDIDATES` hits per query. `ChatService._rerank` scores them
+- Search (by meaning and by words) fetches `RERANK_CANDIDATES` hits per query. `ChatService._rerank` scores them
   against the standalone question and keeps the best `top_k`, dropping anything under
   `RERANK_MIN_SCORE`.
 - The model is `BAAI/bge-reranker-v2-m3` as a quantised GGUF, served by llama.cpp's
@@ -44,4 +44,8 @@ Arabic and English alike.
 
 ## Known limits
 
-On CPU the reranker costs about 50 to 150 ms per passage.
+On CPU the reranker is the slowest part of a search. Twenty passages on a 24-thread laptop took 9 s
+with llama.cpp's default of a thread per CPU, because the threads wait for each other, and 4 s with
+8. The compose file therefore sets `RERANKER_THREADS` (default 8). On a graphics card the same
+twenty take about 0.14 s, but Docker Desktop's containers cannot use one: `evals/reranker-gpu.sh`
+serves the model on the host.

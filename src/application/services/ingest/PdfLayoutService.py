@@ -60,6 +60,8 @@ class PageWords:
     # x0, y0, x1, y1, block_no, line_no, word_no — pymupdf's own "words" tuple,
     # minus the word text (kept separately, above).
     boxes: list[tuple[float, float, float, float, int, int, int]] = field(default_factory=list)
+    # The heading this page falls under, "" when none could be told.
+    section: str = ""
 
 
 def _clean_word(word: str) -> str:
@@ -74,6 +76,57 @@ def _clean_word(word: str) -> str:
     exactly right for `boxes[i]` with no reconciliation step afterward.
     """
     return normalize_text(strip_nulls(word)).strip()
+
+
+# A heading is text set clearly larger than the page's body, and short.
+_HEADING_SCALE = 1.2
+_HEADING_MAX_CHARS = 120
+
+
+def _outline(doc: "pymupdf.Document") -> list[tuple[int, str]]:
+    """The PDF's own table of contents as ``(0-based page, title)``, in page order."""
+    entries = [(page - 1, _clean_heading(title)) for _, title, page, *_ in doc.get_toc() if page > 0]
+    return sorted((entry for entry in entries if entry[1]), key=lambda entry: entry[0])
+
+
+def _clean_heading(text: str) -> str:
+    return " ".join(_clean_word(word) for word in text.split()).strip()[:_HEADING_MAX_CHARS]
+
+
+def _section_of(page: "pymupdf.Page", outline: list[tuple[int, str]]) -> str:
+    """The heading a page belongs to.
+
+    From the outline when the file has one: the last entry at or before this
+    page. Otherwise the largest line on the page, when it stands out from the
+    body; a page of even text has no heading worth claiming.
+    """
+    earlier = [title for at, title in outline if at <= page.number]
+    if earlier:
+        return earlier[-1]
+
+    sizes: list[tuple[float, int]] = []
+    lines: list[tuple[float, str]] = []
+    for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]:
+        for line in block.get("lines", []):
+            text = _clean_heading(" ".join(span["text"] for span in line["spans"]))
+            if not text:
+                continue
+            size = max(span["size"] for span in line["spans"])
+            sizes.append((size, len(text)))
+            lines.append((size, text))
+    if not lines:
+        return ""
+
+    # The size most of the page's characters are set in.
+    half, seen, body = sum(count for _, count in sizes) / 2, 0, 0.0
+    for size, count in sorted(sizes):
+        seen, body = seen + count, size
+        if seen >= half:
+            break
+
+    size, text = max(lines, key=lambda line: line[0])
+    is_words = sum(character.isalpha() for character in text) >= 3
+    return text if size >= body * _HEADING_SCALE and is_words else ""
 
 
 def _extract_one_page(doc: "pymupdf.Document", page_index: int) -> PageWords:
@@ -117,9 +170,17 @@ def _extract_page_range(file_path: str, start: int, end: int) -> list[PageWords]
     """
     doc = pymupdf.open(file_path)
     try:
-        return [_extract_one_page(doc, i) for i in range(start, end)]
+        return _extract_with_sections(doc, start, end)
     finally:
         doc.close()
+
+
+def _extract_with_sections(doc: "pymupdf.Document", start: int, end: int) -> list[PageWords]:
+    outline = _outline(doc)
+    pages = [_extract_one_page(doc, i) for i in range(start, end)]
+    for page in pages:
+        page.section = _section_of(doc[page.page_index], outline)
+    return pages
 
 
 def _page_ranges(total: int, workers: int) -> list[tuple[int, int]]:
@@ -174,7 +235,7 @@ def extract_pages(file_path: Path, *, max_workers: int | None = None) -> list[Pa
     if workers <= 1:
         doc = pymupdf.open(path)
         try:
-            return [_extract_one_page(doc, i) for i in range(total)]
+            return _extract_with_sections(doc, 0, total)
         finally:
             doc.close()
 
@@ -241,6 +302,7 @@ def page_to_dict(page: PageWords) -> dict:
         "starts": page.starts,
         "words": page.words,
         "boxes": page.boxes,
+        "section": page.section,
     }
 
 
@@ -261,6 +323,7 @@ def page_from_dict(data: dict) -> PageWords:
         starts=list(data["starts"]),
         words=list(data["words"]),
         boxes=[tuple(box) for box in data["boxes"]],
+        section=data.get("section") or "",
     )
 
 
