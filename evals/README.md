@@ -26,7 +26,9 @@ uv run --project src python evals/picture_check.py --model gemma4:e4b     # does
 
 `--split tune` (the default) is for choosing settings; `--split test` is for the final number, once.
 `--run NAME` keeps a changed setup's answers apart. Every answer is saved as it comes, so a stopped
-run continues where it was. Results and how to read them:
+run continues where it was. For a hosted model with a request limit, `--pause-on-limit 20` waits 20
+minutes after three refusals in a row and tries one question before going on (without it the run
+stops), and `--shuffle SEED` mixes the order, so a run that never finishes is still a fair sample. Results and how to read them:
 [evaluation](../docs/features/17_evaluation_and_load_testing.md#results-2026-12-26-v110).
 
 The datasets are downloaded, never committed; two of them are for non-commercial use only.

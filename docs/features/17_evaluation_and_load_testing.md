@@ -129,45 +129,52 @@ thresholds and means. The tools themselves need a live stack and are not part of
 
 ## Results, 2026-12-26 (V11.0)
 
-One final run on the test questions, on one laptop (RTX, 8 GB). Answer model `gemma4:e4b` on local
-Ollama, `bge-m3` embeddings, hybrid search, reranker, planning on, 5 passages and up to 5 page
-pictures per answer, guardrails off, four questions at a time, reranker on the graphics card.
+One final run per answer model on the test questions, on one laptop (RTX, 8 GB): `gemma4:e4b` on
+local Ollama, then `claude-haiku-5-5` through Anthropic's API. Everything else was the same:
+`bge-m3` embeddings, hybrid search, reranker, planning on, 5 passages and up to 5 page pictures per answer, guardrails off, four questions at a time, reranker on the graphics card.
 
 ### Answers
 
-| MMLongBench-Doc, 835 questions, 108 PDFs | |
-| --- | --- |
-| Right overall | **38.7%** (95% range 35 to 42%) |
-| Right when the PDF has the answer (655) | 27.3% |
-| Correctly says the PDF does not have it (180) | 80.0% |
-| Wrongly says the PDF does not have it | 36.3% |
-| F1, the benchmark's own score | 32.3% |
-| Median time per answer | 13.2 s |
+| MMLongBench-Doc, 835 questions, 108 PDFs | Gemma 4, local | Claude Haiku 5.5 |
+| --- | --- | --- |
+| Right overall | 38.7% (95% range 35 to 42%) | **50.4%** (47 to 54%) |
+| Right when the PDF has the answer (655) | 27.3% | **45.5%** |
+| Correctly says the PDF does not have it (180) | **80.0%** | 68.3% |
+| Wrongly says the PDF does not have it | 36.3% | **15.4%** |
+| F1, the benchmark's own score | 32.3% | **47.1%** |
+| Median time per answer | 13.2 s | **10.2 s** |
 
 | Evidence | Chart | Figure | Table | Text | Layout |
 | --- | --- | --- | --- | --- | --- |
 | Questions | 145 | 230 | 169 | 235 | 83 |
-| Right | 19.1% | 25.8% | 27.6% | 29.0% | 18.5% |
+| Right, Gemma 4 | 19.1% | 25.8% | 27.6% | 29.0% | 18.5% |
+| Right, Haiku 5.5 | **47.8%** | **39.5%** | **53.0%** | **43.7%** | **34.5%** |
 
-| FinanceBench, 150 questions, 84 filings | |
-| --- | --- |
-| Correct | **38.0%** (95% range 31 to 46%) |
-| Wrong | 27.3% |
-| Says it is not there | 34.7% |
-| Median time per answer | 19.3 s |
+| FinanceBench, 150 questions, 84 filings | Gemma 4, local | Claude Haiku 5.5 |
+| --- | --- | --- |
+| Correct | 38.0% (95% range 31 to 46%) | **61.3%** (53 to 69%) |
+| Median time per answer | 19.3 s | **10.6 s** |
 
 How to read them:
 
+- **Haiku 5.5 is clearly better on both**: by 11.8 points on MMLongBench-Doc (95% range 8 to 15) and
+  23.3 on FinanceBench (15 to 31), compared question by question. It gains most on charts and tables.
+- **Gemma 4 is more careful** when the PDF has no answer, costs nothing, and keeps the documents on
+  the machine. Haiku's 985 answers cost about $1.50 (9.2 million tokens in, 1.2 million out).
 - **They are hard benchmarks, and these are modest scores.** The MMLongBench-Doc paper reports an F1
   of 44.9% for GPT-4o and 30.5% for GPT-4V. That is a rough comparison: those models were shown the
   pages directly, another model extracted the answers, and all of the benchmark's questions were used.
 - **The biggest weakness is saying "not found" when the answer is there**, for about a third of the
-  questions. On FinanceBench it often reports that a ratio "is not in the documents" instead of
-  working it out from the balance sheet.
-- **The scores held up on unseen PDFs**: 37.0% on the tuning questions, 38.7% on the test ones.
-- **The judge was checked by hand**: 48 of 50 MMLongBench verdicts and 28 of 30 FinanceBench
-  verdicts agreed with a careful reading.
-- **No larger model was measured.** A run with NVIDIA's `nemotron-3.5-super-vl-120b-a12b` stopped at
+  questions with Gemma 4 and 15% with Haiku. On FinanceBench Gemma 4 often reports that a
+  ratio "is not in the documents" instead of working it out from the balance sheet.
+- **Gemma 4's scores held up on unseen PDFs**: 37.0% on the tuning questions, 38.7% on the test ones.
+- **The judge was checked by hand**, against a careful reading. For Gemma 4, 48 of 50 MMLongBench
+  verdicts and 28 of 30 FinanceBench verdicts agreed; for Haiku, 34 of 35 and 13 of 15. The
+  benchmark's strict text matching also failed 6 of Haiku's 35 answers that a person would accept,
+  so its MMLongBench score is probably a little low.
+- **FinanceBench is reported only as correct or not.** The judge often calls an answer that says "the
+  documents do not say" wrong instead of not found, for both models, so that split is not reliable.
+- **No open model larger than Gemma 4 was measured.** A run with NVIDIA's `nemotron-3.5-super-vl-120b-a12b` stopped at
   the free limit after 198 questions, while NVIDIA was also refusing pictures. It is not reported.
 
 ### What each change was worth (tuning questions)
