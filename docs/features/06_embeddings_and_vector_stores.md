@@ -18,6 +18,25 @@ collection only.
   batches of `CHUNKING_BATCH_SIZE` and upserts them. Point ids are
   `uuid5(asset_id + chunk_order)`, stable across re-processing, so re-indexing overwrites in
   place instead of orphaning vectors.
+- **Search is hybrid.** `NLPService.search` runs two searches side by side and joins them:
+  - by **meaning**: cosine similarity between embeddings;
+  - by **words**: BM25, which finds the names, codes and numbers embeddings blur.
+
+  The two lists are joined by rank (reciprocal rank fusion, k = 60), because a similarity and a
+  BM25 score have no common scale. Each list goes `HYBRID_CANDIDATES` deep; the caller's limit
+  still decides what comes out, so the reranker has no more to read. If keyword search fails, the
+  answer goes on with vector search alone. A passage only the words found has no similarity, so
+  its `score` is null.
+- **One splitter decides what a word is** (`src/shared/utils/keywords.py`), for both databases,
+  stored passages and questions alike. It keeps codes whole (`SKU-4471`, and its parts), reads
+  `1,577` as 1577, folds the Arabic letter forms writers mix (أ إ آ ا, ى ي, ة ه), drops vowel
+  marks, and stems lightly.
+  - **PostgreSQL**: two columns in each notebook's vector table, `keywords TSVECTOR` with a GIN
+    index and `keyword_count`; BM25 is computed in SQL. A table made before V11.0 is filled in
+    from its stored text the first time it is used, with no new embeddings.
+  - **Qdrant**: a sparse vector named `keywords` beside the dense one, with Qdrant's own IDF. An
+    existing collection cannot be given one, so an older notebook keeps vector search until it is
+    indexed again.
 - **One collection per notebook.** `chat_id` **is** the `project_id`, so a notebook is its own
   document space. The vector width is fixed when a collection is created, which is why switching
   a notebook's embedding model rebuilds its index from the stored chunks.

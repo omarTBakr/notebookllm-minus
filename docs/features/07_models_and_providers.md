@@ -43,7 +43,7 @@ validates the result, so a backend that ignores the constraint behaves as it alw
 
 Two limits matter in practice. The hosted endpoint may accept `response_format` and ignore it
 for a given model — measured: `llama-3.2-11b-vision` on NVIDIA returned free-form output with
-and without it, `nemotron-3-super` obeyed — so a model that cannot follow a schema is a
+and without it, `nemotron-3-super` (retired by NVIDIA on 2026-10-03) obeyed — so a model that cannot follow a schema is a
 configuration problem the fallback only softens. And a list gets a `maxItems` in the schema
 sent (`max_items`), not in the validating model, so a decoder cannot ramble past "at most 3"
 while a backend that cannot constrain still returns something the caller can truncate.

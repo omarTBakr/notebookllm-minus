@@ -20,7 +20,10 @@ Everything here is behind `MULTIMODAL_ENABLED`. Off leaves the pipeline exactly 
    skipped. A page still empty after OCR but with something drawn on it becomes one picture.
 2. **Caption** (`ImageCaptionService.py`, postprocess stage). A vision model writes a short
    caption for every picture, given the text printed next to it as context. With no caption
-   model, or when it fails, the nearest text on the page ("Figure 3: …") is the caption.
+   model, or when it fails, the nearest text on the page ("Figure 3: …") is the caption. Captions
+   and corrections share a deadline, 80% of the task's own limit: a brochure with 194 pictures on
+   10 pages used to run past it, and the whole batch was lost. The pictures still waiting then get
+   the nearest text.
 3. **Chunk** (assemble stage). Every figure becomes an **image chunk** after the text chunks,
    shaped like a text chunk (`page`, a `highlight` in the same coordinate space, the caption as
    its content, `kind: "image"`), so citations, `/locate` and the viewer's highlight box need no
@@ -51,6 +54,17 @@ Everything here is behind `MULTIMODAL_ENABLED`. Off leaves the pipeline exactly 
 - **The vision gate** (`services/llm/vision.py`). Whether the chat's model can look at pictures
   is read from the catalogue the picker uses and cached for an hour. A vision model receives up
   to `IMAGE_MAX_PER_ANSWER` pictures; any other model gets the captions only.
+- **Whole pages.** For a vision model, the PDF pages the passages came from are drawn
+  (`rag/images.py`, `load_hit_pages`) and attached too: each page once, best first, up to
+  `PAGE_IMAGES_PER_ANSWER`. Text extraction loses a chart and scrambles many tables; the page still
+  has them. A figure whose whole page is attached is not sent again. The prompt lists what each
+  picture is ("page 14, where [1], [3] came from"), so citations keep their numbers. Voice answers
+  get no pages, to stay quick.
+- **When a provider refuses pictures**, the question is asked again without them, and without the
+  line that lists them, as long as nothing has been shown yet. NVIDIA's image screening was down
+  for days in 2026-12 while its text answers worked. An answer that ends without a word counts as
+  refused too: on an 8 GB card, Ollama can run out of graphics memory reading the pictures, and it
+  then ends the stream with no error.
 - **A picture in the question.** Checked, re-encoded and captioned before anything is stored.
   What the transcript keeps is text: the question plus a note of what the picture showed.
 
@@ -72,6 +86,7 @@ top-level `images` field is accepted and silently returns nothing.
 | `IMAGE_MIN_SIDE_PX` / `IMAGE_MIN_AREA_RATIO` / `IMAGE_MAX_REPEAT` | what counts as a figure |
 | `IMAGE_MAX_SIDE_PX` | longest side a picture is scaled to before embedding, captioning or showing |
 | `IMAGE_TOP_K` / `IMAGE_MIN_SCORE` / `IMAGE_MAX_PER_ANSWER` | picture hits kept per query, their floor, and how many reach a vision model |
+| `PAGE_IMAGES_PER_ANSWER` | whole PDF pages shown to a vision model with an answer (default 5; 0 sends none). With a cloud model those pages go to its provider, as the passages already do |
 | `IMAGE_QUERY_MAX_BYTES` | largest picture accepted from the composer |
 | `LINKS_ENABLED` | figure and passage links |
 | `LINK_MAX_TEXT_PER_IMAGE` / `LINK_MAX_IMAGES_PER_TEXT` | partners remembered per chunk at ingest |
@@ -105,6 +120,12 @@ passage gains `linked_images`. Vectors: `project_<id>__img`.
 [class diagram](../../software_engineering/4_class_diagrams/multimodal.png) · [use cases](../../software_engineering/2_use_case_diagrams/multimodal.png) · [user stories](../../software_engineering/1_user_stories/08_multimodal.png)
 
 ## Known limits
+
+- Page pictures made answers about 3 s slower (13.9 s against 10.8 s on the tuning questions) and
+  the gain was small: 37.0% right against 35.2%, which could be chance.
+- `evals/picture_check.py` shows a model does read what it is sent: it draws pages whose values
+  exist nowhere in the text. Gemma 4 got 12 of 12 with the pictures and none without. Real, crowded
+  pages are much harder: 19% of chart questions right.
 
 See [multimodal follow-ups](../roadmap/multimodal_followups.md): attached pictures are not kept,
 the composer does not say whether the current model has vision, and the server needs Ollama 0.40

@@ -126,11 +126,40 @@ class NotebookClient:
 
         raise NotebookError(f"Notebook {chat_id} was not indexed within {timeout:.0f}s")
 
+    def sources(self, chat_id: str) -> dict[str, str]:
+        """File name -> asset id of a notebook's sources."""
+        body = self._check(self.http.get(f"/chat/chats/{chat_id}/assets"), "Listing the sources")
+        return {asset["name"]: asset["asset_id"] for asset in body["assets"]}
+
+    def search(
+        self, chat_id: str, text: str, limit: int, asset_ids: list[str] | None = None, hybrid=None, rerank=False
+    ) -> list[dict]:
+        """The passages the app finds for *text*, best first, with no answer written."""
+        body = {"text": text, "limit": limit, "asset_ids": asset_ids, "hybrid": hybrid, "rerank": rerank}
+        return self._check(self.http.post(f"/nlp/index/search/{chat_id}", json=body), "Searching")["results"]
+
+    def locate(self, chat_id: str, asset_id: str, chunk_order: int) -> dict:
+        """Where a passage sits in its source: its page, or its row in a table."""
+        return self._check(
+            self.http.get(f"/chat/chats/{chat_id}/assets/{asset_id}/chunks/{chunk_order}/locate"), "Locating"
+        )
+
     # --- asking -----------------------------------------------------------------------
 
-    def ask(self, chat_id: str, question: str, top_k: int | None = None) -> Answer:
+    def set_answer_model(self, chat_id: str, model: str) -> None:
+        response = self.http.patch(f"/chat/chats/{chat_id}/models", json={"generation_model": model})
+        self._check(response, f"Choosing {model}")
+
+    def ask(
+        self,
+        chat_id: str,
+        question: str,
+        top_k: int | None = None,
+        asset_ids: list[str] | None = None,
+        use_history: bool = True,
+    ) -> Answer:
         """Ask one question and read the stream to its end."""
-        body: dict = {"text": question}
+        body: dict = {"text": question, "asset_ids": asset_ids, "use_history": use_history}
         if top_k:
             body["top_k"] = top_k
 

@@ -78,6 +78,9 @@ def _documents(asset_name: str, pages: list[dict]) -> tuple[list[Document], dict
             "total_pages": total,
         }
 
+        if page.get("section"):
+            metadata["section"] = page["section"]
+
         # A spreadsheet row: its sheet and row replace the page in a citation, and
         # the identity is what a continuation chunk repeats (see split_file).
         if page.get("table"):

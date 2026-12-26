@@ -7,6 +7,8 @@ different worker, and every test here is about something that survives — or
 quietly does not — across that hop.
 """
 
+import asyncio
+
 import pymupdf
 import pytest
 
@@ -362,3 +364,32 @@ async def test_clearing_a_run_removes_its_batches(run_of):
     assert await batches.find_run("a1") is None
     assert await batches.count_corrected("a1") == 0
     assert [b async for b in batches.iter_batches("a1")] == []
+
+
+async def test_a_model_that_never_answers_does_not_leave_the_document_unfinished(run_of, fake_db, monkeypatch):
+    """Celery ends a task at its soft limit before the batch is saved, and one
+    missing batch keeps the whole document on "extracting" for ever: a brochure
+    full of pictures did exactly that. The model's share runs out first."""
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from application.tasks.jobs.ingest import assemble, postprocess
+
+    batches = await run_of(1)
+    collected = []
+
+    @asynccontextmanager
+    async def resources():
+        yield SimpleNamespace(db=fake_db, settings=SimpleNamespace(CELERY_TASK_SOFT_TIME_LIMIT=0.2))
+
+    async def never(*args):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(postprocess, "job_resources", resources)
+    monkeypatch.setattr(postprocess, "_correct", never)
+    monkeypatch.setattr(assemble.assemble_chunks_task, "apply_async", lambda args: collected.append(args))
+
+    await asyncio.wait_for(postprocess._run_postprocess("a1", 0), timeout=10)
+
+    assert await batches.count_corrected("a1") == 1
+    assert collected == [["a1"]]

@@ -1,7 +1,7 @@
-# evals/: answer quality (Ragas) and load (Locust)
+# evals/: search, answers (public datasets and Ragas) and load (Locust)
 
-Two tools that test the **running system** from the outside, over HTTP, the way a browser uses it.
-Neither imports application code. They have an environment of their own (`evals/pyproject.toml`),
+Tools that test the **running system** from the outside, over HTTP, the way a browser uses it.
+Only `picture_check.py` imports application code. They have an environment of their own (`evals/pyproject.toml`),
 so the application's dependencies and Docker image do not carry them.
 
 ```bash
@@ -9,7 +9,27 @@ cp evals/.env.example evals/.env      # the stack's URL, a test account, the jud
 uv sync --project evals               # once
 ```
 
-Both read `evals/.env`. The test account is signed up on first use.
+They read `evals/.env`. The test account is signed up on first use.
+
+## Public datasets: `retrieval_eval.py` and `answer_eval.py`
+
+```bash
+uv run --project evals python evals/fetch_datasets.py            # MMLongBench-Doc, FinanceBench, MIRACL Arabic
+cd Docker && docker compose -f docker-compose.yml -f ../evals/compose.eval.yml up -d && cd ..
+
+uv run --project evals python evals/retrieval_eval.py mmlongbench --setups vector,hybrid,hybrid+rerank
+uv run --project evals python evals/answer_eval.py ask    mmlongbench --model local/gemma4:e4b --workers 4
+uv run --project evals python evals/answer_eval.py grade  mmlongbench --model local/gemma4:e4b
+uv run --project evals python evals/answer_eval.py report mmlongbench --model local/gemma4:e4b
+uv run --project src python evals/picture_check.py --model gemma4:e4b     # does it read its pictures?
+```
+
+`--split tune` (the default) is for choosing settings; `--split test` is for the final number, once.
+`--run NAME` keeps a changed setup's answers apart. Every answer is saved as it comes, so a stopped
+run continues where it was. Results and how to read them:
+[evaluation](../docs/features/17_evaluation_and_load_testing.md#results-2026-12-26-v110).
+
+The datasets are downloaded, never committed; two of them are for non-commercial use only.
 
 ## Answer quality: `ragas_eval.py`
 
@@ -87,5 +107,5 @@ Set `LOAD_CHAT_ID` to a notebook that already has sources (a `ragas_eval.py` run
 every user shares it. Leave it empty and each user makes a notebook and uploads the sample
 document on start, which is itself an ingest load test; that wait shows as `upload until answerable`.
 
-**Do not point either tool at a deployment other people are using** without meaning to: both
+**Do not point any of these at a deployment other people are using** without meaning to: they
 create notebooks, and the load test creates many requests.

@@ -93,6 +93,14 @@ class MessageRequest(BaseModel):
     # goes into the prompt, and the context window is finite.
     top_k: int | None = Field(None, gt=0, le=20)
 
+    # Answer from these sources only, for this question; the notebook's own
+    # selection when omitted.
+    asset_ids: list[str] | None = Field(None, min_length=1, max_length=500)
+
+    # False answers as if this were the first question. An evaluation asks
+    # hundreds in one notebook, and they must not lead each other on.
+    use_history: bool = True
+
     # A picture attached to the question, as a data URL
     # ("data:image/png;base64,..."). The bytes are checked and decoded by the
     # route (shared.utils.images); this only bounds the size of the string,

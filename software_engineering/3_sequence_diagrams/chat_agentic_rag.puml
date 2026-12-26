@@ -42,7 +42,7 @@ else safe
   else simple
     chat -> planner : search_queries(sub_queries, question)
     planner --> chat : sub_queries (+ the question itself when\nthe planner wrote them in the other script)
-    chat -> nlp : search each query (limit = RERANK_CANDIDATES)
+    chat -> nlp : search each query (limit = RERANK_CANDIDATES):\nby meaning (vectors) and by words (BM25), joined by rank
     chat -> rr : rerank(standalone_query, candidates, top_k)
     alt rerank answered
       rr --> chat : best top_k (>= RERANK_MIN_SCORE)
@@ -57,7 +57,10 @@ else safe
       chat --> route : step(web, done, pages, failed)
       chat -> chat : append after the notebook's passages
     end
-    chat -> chat : build_prompt(question, hits, memory)
+    opt the model has vision and PAGE_IMAGES_PER_ANSWER > 0
+      chat -> chat : draw the PDF pages the passages came from
+    end
+    chat -> chat : build_prompt(question, hits, memory)\neach document names its page
     chat --> route : meta(citations; web ones carry url)
   else complex
     chat --> route : step(plan, sub_queries)
@@ -76,7 +79,7 @@ else safe
     chat -> chat : number passages once across parts
     chat --> route : meta(all citations)
     par for each part
-      chat -> small : sub-answer from its passages (global [n]),\nmax_tokens = AGENTIC_SUBANSWER_MAX_TOKENS
+      chat -> small : sub-answer from its passages (global [n])\nand, with vision, their pages;\nmax_tokens = AGENTIC_SUBANSWER_MAX_TOKENS
       chat --> route : step(part i done)
     end
     chat -> chat : synthesis prompt = question + findings (+ memory)

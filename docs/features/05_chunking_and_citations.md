@@ -22,6 +22,11 @@ the passage highlighted.
   forms still matches a normally typed query.
 - Every chunk keeps `start_index`, its offset in the page text.
 
+- Each PDF page remembers the section it falls under: the PDF's own table of contents when it has
+  one, otherwise the page's largest line when it clearly stands out. `INDEX_TITLES_ENABLED` puts
+  the document's name and that section above each passage **for indexing only**. It is off by
+  default: it brought nothing on the tuning questions, which each name their document.
+
 ### Highlights (`services/ingest/PdfLayoutService.py`)
 
 On `PDF_LOADER=pymupdf` each page is extracted with its word boxes. A chunk's character range is
@@ -37,6 +42,9 @@ metadata into a location. **Three things are called a page number and only one i
 `chunk_metadata["page"]` is a 0-based index, `page_label` is a display string ("iii", "Cover"),
 and the viewer wants a 1-based index. A citation carries `page_number` and `page_label`, and the
 `+ 1` happens in this module and nowhere else.
+
+The page is also in the prompt: a document's source line reads `report.pdf, page 14`, so a
+question about "the chart on page 14" can be matched to a passage from it.
 
 ### The viewer
 

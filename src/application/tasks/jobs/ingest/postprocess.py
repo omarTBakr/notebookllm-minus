@@ -23,6 +23,7 @@ rather than a dependency. See TextCorrectionService for the guard rails.
 """
 
 import asyncio
+import time
 
 from application.providers import ProviderCache
 from application.services.ingest import TextCorrectionService
@@ -35,6 +36,11 @@ from shared.utils import get_logger
 from ...runtime import job_resources
 
 logger = get_logger(__name__)
+
+#: The share of the task's soft time limit the model may use. Past the limit
+#: Celery ends the task before the batch is saved, and since the document is
+#: collected only when every batch is in, it would read "extracting" for ever.
+_MODEL_SHARE = 0.8
 
 
 def _language_of(pages: list[dict]) -> str:
@@ -122,7 +128,7 @@ def region_renderer(asset, max_side: int):
     return render
 
 
-async def _caption(pages: list[dict], asset_id: str, db, settings) -> int:
+async def _caption(pages: list[dict], asset_id: str, db, settings, deadline: float | None = None) -> int:
     """Caption every image region on *pages* in place. Returns how many the model wrote.
 
     Every region leaves with a caption: the model's, or the nearest text on
@@ -163,7 +169,7 @@ async def _caption(pages: list[dict], asset_id: str, db, settings) -> int:
             lang=_language_of(pages),
             max_side=settings.IMAGE_MAX_SIDE_PX,
         )
-        written = await service.caption(pages)
+        written = await service.caption(pages, deadline)
     except Exception as exc:  # noqa: BLE001 - captions are never worth failing an ingest
         logger.warning("Captioning unavailable (%s); using nearby text", exc)
         written = 0
@@ -210,10 +216,18 @@ async def _run_postprocess(asset_id: str, batch_index: int) -> dict:
 
         pages = batch.payload.get("pages", [])
 
-        corrected = await _correct(pages, job.settings)
+        # Both model steps share one deadline; what is not done by then keeps
+        # the extracted text, and the batch is still saved.
+        budget = job.settings.CELERY_TASK_SOFT_TIME_LIMIT * _MODEL_SHARE
+        deadline = time.monotonic() + budget
+        try:
+            corrected = await asyncio.wait_for(_correct(pages, job.settings), budget)
+        except TimeoutError:
+            logger.warning("Out of time correcting batch %d of %r; keeping its text", batch_index, batch.asset_name)
+            corrected = 0
 
         # After correction, so the nearby-text fallback reads repaired text.
-        captioned = await _caption(pages, asset_id, job.db, job.settings)
+        captioned = await _caption(pages, asset_id, job.db, job.settings, deadline)
         if captioned:
             logger.info("Captioned %d figure(s) in batch %d of %r", captioned, batch_index, batch.asset_name)
 

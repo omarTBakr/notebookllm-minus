@@ -52,7 +52,7 @@ VECTOR_DB_DISTANCE_METHOD="cosine"
 # anthropic | openai | google | cohere | nvidia | openrouter | ollama
 GENERATION_BACKEND="ollama"
 # Changing the embedding provider means rebuilding the index.
-EMBEDDING_BACKEND="nvidia"
+EMBEDDING_BACKEND="ollama"
 
 # Host's Ollama, reached from the container (localhost would be the container).
 OLLAMA_HOST="host.docker.internal"
@@ -85,8 +85,9 @@ GENERATION_THINKING="true"
 
 # --- Embedding -----------------------------------------------------------------
 # Vector width is fixed per collection: changing either means a reindex.
-EMBEDDING_MODEL_ID="nvidia/nemotron-3-embed-1b"
-EMBEDDING_MODEL_SIZE=2048
+# bge-m3 reads Arabic as well as English (ollama pull bge-m3).
+EMBEDDING_MODEL_ID="bge-m3"
+EMBEDDING_MODEL_SIZE=1024
 
 # --- Chat and retrieval --------------------------------------------------------
 # Answer language when the question does not decide it.
@@ -161,6 +162,8 @@ IMAGE_EMBEDDING_SIZE=768
 IMAGE_CAPTION_MODEL_ID="local/gemma3:4b"
 IMAGE_TOP_K=4
 IMAGE_MAX_PER_ANSWER=4
+# Whole PDF pages shown to a vision model with each answer; 0 sends none.
+PAGE_IMAGES_PER_ANSWER=5
 # Only for IMAGE_EMBEDDING_BACKEND="llamacpp": where that llama-server listens.
 # IMAGE_EMBEDDING_URL="http://embedder:8080"
 # Defaults shown; uncomment to change. What counts as a figure, how large a
@@ -205,7 +208,7 @@ OCR_WORKERS=0
 # --- Text post-processing (repair split and fused words with an LLM) -----------
 POSTPROCESS_ENABLED=true
 # <source>/<model>. NIM ids keep their publisher, hence nvidia/nvidia/...
-POSTPROCESS_MODEL_ID="nvidia/nvidia/nemotron-3-super-120b-a12b"
+POSTPROCESS_MODEL_ID="nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
 # Pages per model call. Larger calls truncate long Arabic pages.
 POSTPROCESS_PAGES_PER_CALL=5
 # Model calls in flight per batch (4 hosted, 2 for a local Ollama).

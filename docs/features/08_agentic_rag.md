@@ -15,11 +15,13 @@ is planned first, and a complex one is researched part by part.
    ([memory](11_memory.md)).
 3. **Plan.** One structured call classifies the question (`chitchat`, `simple`, `complex`),
    rewrites it to stand alone without the chat history, and lists the retrieval queries.
-4. **Retrieve and rerank.** Each query fetches a wider pool; the reranker keeps the best `top_k`
+4. **Retrieve and rerank.** Each query is searched by meaning and by words
+   ([hybrid search](06_embeddings_and_vector_stores.md)) and fetches a wider pool; the reranker keeps the best `top_k`
    ([reranking](09_reranking.md)). When the planner wrote the queries in the other script (an
    Arabic question planned as English queries, or the reverse), `QueryPlanner.search_queries`
    adds the user's own question beside them, so passages in the question's language are found
-   too; a complex question does this per part. nomic-embed-text barely matches across languages. Picture hits and linked partners join here
+   too; a complex question does this per part. `nomic-embed-text` barely matches
+   across languages; the example settings now use `bge-m3`, which reads both. Picture hits and linked partners join here
    ([multimodal](14_multimodal_retrieval.md)).
 5. **Answer.**
    - `chitchat` skips retrieval and answers as plain chat.
@@ -28,6 +30,9 @@ is planned first, and a complex one is researched part by part.
      reranked and answered with its own citations, in parallel; then one streamed answer combines
      the parts with the original question. The documents are numbered once across all parts, so
      a citation means the same thing everywhere. The UI ticks the parts off as they finish.
+   - **A vision model also sees the pages.** The PDF pages the passages came from are drawn and
+     attached, up to `PAGE_IMAGES_PER_ANSWER`, so a chart or a table is read as printed. See
+     [multimodal](14_multimodal_retrieval.md).
    - **The answer's language is named in the request.** When the question is plainly Arabic or
      English, the line just before the closing "Response:" / "Answer:" says so ("Write your
      answer in Arabic."), in the plain-chat, grounded and synthesis prompts alike
@@ -96,6 +101,8 @@ across re-processing, so re-indexing overwrites in place instead of orphaning ve
 | `AGENTIC_SUBANSWER_MAX_TOKENS` | cap on one part's answer, thinking included (default 4096: at 800 a local reasoning model spent it all thinking and returned nothing) |
 | `CHAT_NUM_CTX` | Ollama context window of the answer and planner clients (default 16384; Ollama's own 4096 does not hold a grounded prompt) |
 | `RETRIEVAL_TOP_K` / `RETRIEVAL_MIN_SCORE` | passages that reach the prompt, and the floor they must clear |
+| `HYBRID_SEARCH_ENABLED` / `HYBRID_CANDIDATES` | search by words beside search by meaning, and how deep each list goes before they are joined |
+| `PAGE_IMAGES_PER_ANSWER` | whole PDF pages shown to a vision model with an answer (default 5; 0 sends none) |
 | `CHAT_HISTORY_LIMIT` | prior turns sent as context |
 
 ## API
@@ -107,7 +114,7 @@ curl -N -X POST localhost:8000/chat/chats/$CHAT/message \
 
 | Method | Path | |
 | --- | --- | --- |
-| `POST` | `/chat/chats/{chat_id}/message` | ask a question; streams events. `image` attaches a picture |
+| `POST` | `/chat/chats/{chat_id}/message` | ask a question; streams events. `image` attaches a picture, `asset_ids` limits this one question to some sources, `use_history: false` answers it as the first |
 | `GET` | `/chat/chats/{chat_id}/messages` | transcript |
 
 ## Tests
@@ -122,4 +129,6 @@ curl -N -X POST localhost:8000/chat/chats/$CHAT/message \
 ## Known limits
 
 - The planner is one more model call before the first token.
+- **It says "not found" too often.** On 655 test questions whose answer is in the PDF, Gemma 4 said
+  it was not there 36% of the time. See [evaluation](17_evaluation_and_load_testing.md).
 - The plan also carries `web` and `web_query`, the web search tool's decision. With web search on Always, each part gets its own web pages. On Auto, every part does when the plan says the question needs the web, and otherwise only the parts the notebook found nothing for: [web-search grounding](18_web_search_grounding.md).

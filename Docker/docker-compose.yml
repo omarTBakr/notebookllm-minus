@@ -622,6 +622,13 @@ services:
       - "2048"
       - "-ub"
       - "2048"
+      # llama.cpp's default is a thread per CPU, and they spend their time
+      # waiting for each other. 20 passages on a 24-thread laptop: 9 s with the
+      # default, 4 s with 8, 4.5 s with 6, 6 s with 12.
+      - "-t"
+      - "${RERANKER_THREADS:-8}"
+      - "-tb"
+      - "${RERANKER_THREADS:-8}"
     mem_limit: 2g
     ports:
       # 8082 on the host for local runs (RERANKER_URL in src/.env); inside

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from application.prompts import template_parser
 from application.prompts.template_parser import (
     TemplateParser,
     iter_local_prompts,
@@ -265,3 +266,44 @@ def test_warm_up_names_the_prompts_langfuse_lacks(langfuse, caplog):
     assert served == len(every) - 1
     assert "1 prompt(s) not in Langfuse" in caplog.text
     assert "ar/chat.spoken_style" in caplog.text
+
+
+# --- Langfuse switched on but not running -----------------------------------------
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """A clock that a fetch can move forward."""
+    now = SimpleNamespace(value=1000.0)
+    monkeypatch.setattr(template_parser, "monotonic", lambda: now.value)
+    monkeypatch.setattr(template_parser, "_unreachable_until", 0.0)
+    return now
+
+
+def test_an_unreachable_langfuse_is_waited_for_once_not_for_every_prompt(langfuse, clock):
+    answer = langfuse.get_prompt
+
+    def slow(name, **kwargs):
+        clock.value += 2
+        return answer(name, **kwargs)
+
+    langfuse.get_prompt = slow
+    parser = TemplateParser(lang="en")
+
+    texts = [parser.get("rag", "system_prompt") for _ in range(5)]
+    assert len(langfuse.prompt_requests) == 1
+    assert set(texts) == {parser._local("rag", "system_prompt")[0]}
+
+    # Asked again later, so a Langfuse that comes back is used without a restart.
+    clock.value += 61
+    parser.get("rag", "system_prompt")
+    assert len(langfuse.prompt_requests) == 2
+
+
+def test_a_prompt_langfuse_does_not_have_does_not_stop_the_others(langfuse, clock):
+    langfuse.prompts["en/rag.system_prompt"] = "from langfuse"
+    parser = TemplateParser(lang="en")
+
+    parser.get("rag", "user_image_label")
+
+    assert parser.get("rag", "system_prompt") == "from langfuse"

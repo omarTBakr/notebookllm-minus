@@ -121,7 +121,7 @@ async def send_message(chat_id: str, request: MessageRequest, http_request: Requ
 
     # History must be read *before* the new question is stored, or the question
     # arrives in the model's context twice — once as history, once as the prompt.
-    history = await service.recent_history(chat_id, settings.CHAT_HISTORY_LIMIT)
+    history = await service.recent_history(chat_id, settings.CHAT_HISTORY_LIMIT) if request.use_history else []
 
     picture, picture_caption = await _attached_picture(request.image, chat, settings, http_request)
     stored_text = _stored_text(request.text, picture, picture_caption, chat, settings)
@@ -145,7 +145,7 @@ async def send_message(chat_id: str, request: MessageRequest, http_request: Requ
     top_k = request.top_k or settings.RETRIEVAL_TOP_K
 
     source_names = await service.source_names(chat_id)
-    selected_assets = _selected_assets(chat, source_names)
+    selected_assets = request.asset_ids or _selected_assets(chat, source_names)
 
     async def events():
         # One Langfuse trace per answer: user and notebook become the trace's
@@ -183,6 +183,11 @@ async def send_message(chat_id: str, request: MessageRequest, http_request: Requ
                 image=picture,
                 image_caption=picture_caption,
                 image_lookup=service.image_lookup() if settings.MULTIMODAL_ENABLED else None,
+                page_image_lookup=(
+                    service.page_image_lookup()
+                    if settings.MULTIMODAL_ENABLED and settings.PAGE_IMAGES_PER_ANSWER > 0
+                    else None
+                ),
                 link_lookup=(service.link_lookup() if settings.MULTIMODAL_ENABLED and settings.LINKS_ENABLED else None),
                 web_search=getattr(chat, "web_search", "off"),
             ):

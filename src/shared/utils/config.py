@@ -160,7 +160,11 @@ class Settings(BaseSettings):
     # Measured on a page of split-word damage, scored against a hand-written
     # ideal correction:
     #
-    #   nvidia/nemotron-3-super-120b-a12b   10.6s   fidelity 1.000
+    #   nvidia/nemotron-3-super-120b-a12b   10.6s   fidelity 1.000; retired by
+    #                                               NVIDIA on 2026-10-03. Its
+    #                                               successor, the default below,
+    #                                               repairs English and Arabic in
+    #                                               1-2s on a short passage
     #   nvidia/meta/llama-3.2-11b-vision    18.6s   fidelity 1.000, but
     #                                               unusable on Arabic: it
     #                                               returns an empty `text`
@@ -176,8 +180,8 @@ class Settings(BaseSettings):
     # CPU half was the bottleneck, not the GPU.
     #
     # A NIM id keeps its publisher, so the qualified form has two slashes:
-    # source `nvidia`, tag `nvidia/nemotron-3-super-120b-a12b`.
-    POSTPROCESS_MODEL_ID: str = "nvidia/nvidia/nemotron-3-super-120b-a12b"
+    # source `nvidia`, tag `nvidia/nemotron-3.5-super-vl-120b-a12b`.
+    POSTPROCESS_MODEL_ID: str = "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Pages per batch — one Celery message, one unit of work. The ceiling is a
     # payload and a failure-blast-radius decision, not a model one: a batch is
     # retried whole, and its parsed pages (text *and* word boxes) travel through
@@ -442,6 +446,17 @@ class Settings(BaseSettings):
     # ungrounds answers, which is worse than a weak citation. Raise it once
     # you have looked at real scores for your corpus and model.
     RETRIEVAL_MIN_SCORE: float = 0.0
+    # Search by words (BM25) beside search by meaning, and join the two lists
+    # by rank. Finds the names, codes and numbers embeddings blur. Off is
+    # vector search alone.
+    HYBRID_SEARCH_ENABLED: bool = True
+    # How deep each of the two lists goes before they are joined. What comes
+    # out is still the caller's limit, so the reranker's work does not grow.
+    HYBRID_CANDIDATES: int = 40
+    # Index each passage under its document's name and section heading, so a
+    # question that names them finds it. What is shown and cited is unchanged.
+    # Changing it applies to a notebook once its sources are indexed again.
+    INDEX_TITLES_ENABLED: bool = False
 
     # --- agentic answering ---------------------------------------------------
     # Before retrieving, a planner call classifies the question (chitchat,
@@ -590,6 +605,10 @@ class Settings(BaseSettings):
     IMAGE_MIN_SCORE: float = 0.0
     # At most this many images reach a vision model with one answer.
     IMAGE_MAX_PER_ANSWER: int = 4
+    # Whole PDF pages shown to a vision model with an answer: the pages its
+    # passages came from, best first, so it sees a chart or a table as it is
+    # printed. 0 sends none. Each page makes the answer slower.
+    PAGE_IMAGES_PER_ANSWER: int = 5
     # Largest image accepted from the chat composer, in bytes.
     IMAGE_QUERY_MAX_BYTES: int = 5 * 1024 * 1024
     # Figure <-> passage links. At ingest each picture is linked to the text

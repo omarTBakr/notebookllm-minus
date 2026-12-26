@@ -71,7 +71,7 @@ alt question flagged
   api --> ui : guardrail (refusal), done
 else safe
   api -> llm : plan (intent, standalone, sub-queries)
-  api -> db : vector search per query, + the question itself\nwhen the plan translated it (wide pool)
+  api -> db : search per query by meaning and by words, + the question itself\nwhen the plan translated it (wide pool)
   api -> mm : embed query into the picture space
   api -> db : picture search (project_<id>__img)
   api -> tei : rerank passages + captions together\n(on failure: passages top_k, then pictures)

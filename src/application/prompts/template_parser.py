@@ -21,6 +21,7 @@ text. Placeholders stay ``{var}`` and are filled with ``str.format`` either way.
 import importlib
 import pkgutil
 from collections.abc import Iterator
+from time import monotonic
 
 from shared.utils import get_logger, get_settings, tracing
 
@@ -31,6 +32,21 @@ logger = get_logger(__name__)
 # Bounds the one blocking fetch a prompt costs on a cold cache. After that the
 # SDK serves from memory and refreshes in the background once the TTL passes.
 _FETCH_TIMEOUT_S = 2
+
+# A fetch that fails is not cached by the SDK, so with Langfuse switched on but
+# not running every prompt waited out the timeout again: 12 s for each picture
+# in a PDF. A failure this slow means nobody is there (a prompt that does not
+# exist is a quick 404), and the local texts are used for a while.
+_UNREACHABLE_AFTER_S = 1.0
+_RETRY_AFTER_S = 60.0
+_unreachable_until = 0.0
+
+
+def _note_failed_fetch(seconds: float) -> None:
+    global _unreachable_until
+    if seconds >= _UNREACHABLE_AFTER_S:
+        _unreachable_until = monotonic() + _RETRY_AFTER_S
+        logger.warning("Langfuse did not answer; using the local prompts for %.0f s", _RETRY_AFTER_S)
 
 
 def langfuse_name(lang: str, group: str, key: str) -> str:
@@ -133,9 +149,10 @@ class TemplateParser:
         settings = get_settings()
         client = tracing.get_langfuse() if settings.LANGFUSE_PROMPTS_ENABLED else None
 
-        if client is None:
+        if client is None or monotonic() < _unreachable_until:
             return local, None
 
+        started = monotonic()
         try:
             prompt = client.get_prompt(
                 langfuse_name(lang, group, key),
@@ -151,9 +168,14 @@ class TemplateParser:
                 langfuse_name(lang, group, key),
                 exc,
             )
+            _note_failed_fetch(monotonic() - started)
             return local, None
 
-        if getattr(prompt, "is_fallback", False) or not isinstance(prompt.prompt, str):
+        if getattr(prompt, "is_fallback", False):
+            _note_failed_fetch(monotonic() - started)
+            return local, None
+
+        if not isinstance(prompt.prompt, str):
             return local, None
 
         return prompt.prompt, prompt

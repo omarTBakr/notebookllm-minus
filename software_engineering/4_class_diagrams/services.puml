@@ -28,7 +28,8 @@ class ChatService {
   -_rerank(query, hits, top_k)
   -_answer_complex(...)
   -_subanswer(parser, query, hits, numbers, ...)
-  -_stream(question, system, user, history, ...)
+  -_pictures(...): cited figures + PDF pages
+  -_stream(question, system, user, history, images, text_prompt)
 }
 
 class QueryPlan <<dataclass>> {
@@ -53,7 +54,9 @@ class "answer_language" as AnswerLanguage <<module>> {
 }
 
 class NLPService {
-  +search(chat_id, query, limit, asset_ids): list[hit]
+  +search(chat_id, query, limit, asset_ids, hybrid): list[hit]
+  -_search_by_meaning / _search_by_words
+  +{static} fuse_by_rank(*rankings)
   +index_into_vector_db(...)
   +get_index_info(chat_id)
 }
@@ -73,7 +76,7 @@ class ConversationService
 class MessageService {
   +recent_history(chat_id, limit)
   +add_user_message / add_assistant_message
-  +page_lookup()
+  +page_lookup() / image_lookup() / page_image_lookup()
 }
 class SourceService {
   +queue_link(chat_id, url)

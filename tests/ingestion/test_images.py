@@ -5,7 +5,9 @@ a logo on every page, a tiny icon, a picture-only page) are explicit rather
 than hidden inside a fixture file.
 """
 
+import asyncio
 import io
+import time
 
 import pymupdf
 import pytest
@@ -155,6 +157,26 @@ async def test_a_failing_model_falls_back_instead_of_failing_the_batch():
 
     assert written == 0
     assert page["images"][0]["caption"] == "Figure 3: Revenue"
+
+
+async def test_captions_written_before_the_deadline_stay_and_the_rest_use_nearby_text():
+    page = lines_page([(520, "Figure 3: Revenue")])
+    page["images"] = [{"bbox": [100, 200, 500, 500]} for _ in range(3)]
+
+    class Hangs(_Captioner):
+        async def generate_text(self, *args, **kwargs):
+            if self.calls:
+                await asyncio.sleep(60)
+            return await super().generate_text(*args, **kwargs)
+
+    client = Hangs(reply="A bar chart.")
+    started = time.monotonic()
+    service = ImageCaptionService(client, render=lambda p, r: (b"x", "image/png"))
+    written = await service.caption([page], deadline=started + 0.3)
+
+    assert time.monotonic() - started < 5
+    assert written == 1
+    assert [r["caption"] for r in page["images"]] == ["A bar chart.", "Figure 3: Revenue", "Figure 3: Revenue"]
 
 
 # --- chunks ------------------------------------------------------------------------------
