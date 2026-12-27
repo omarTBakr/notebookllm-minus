@@ -70,7 +70,9 @@ spec:
             httpGet: {path: /base/ready, port: 8000}
             periodSeconds: 5
             timeoutSeconds: 4
-            failureThreshold: 2
+            # Patient on purpose. A copy that is only busy answers late, and
+            # taking it out would put its load on the others.
+            failureThreshold: 6
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           resources:
             # The API is one Python process, so one CPU is the most it can use.

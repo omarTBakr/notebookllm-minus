@@ -6,7 +6,8 @@
 # `exec` makes Celery the process that receives the stop signal; it then
 # finishes its job before exiting.
 ---
-# Reads documents: PDF text, OCR, chunks. CPU work, and the group autoscaling adds copies to.
+# Reads documents: PDF text, OCR, chunks. CPU work, and the group autoscaling
+# adds copies to. One job per copy, so memory grows one job at a time.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -21,10 +22,14 @@ spec:
       terminationGracePeriodSeconds: 660
       containers:
         - name: worker
-          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.process_data_task --loglevel=INFO --concurrency=2 --prefetch-multiplier=1"]
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.process_data_task --loglevel=INFO --concurrency=1 --prefetch-multiplier=1"]
+          env:
+            # Pages read by OCR at once. Left at 0 it is sized from the memory
+            # limit, and scanned PDFs were killed for using more than that.
+            - {name: OCR_WORKERS, value: "2"}
           resources:
-            requests: {cpu: 500m, memory: 450Mi}
-            limits: {memory: 2Gi}
+            requests: {cpu: 500m, memory: 900Mi}
+            limits: {cpu: "2", memory: 1536Mi}
 ---
 # Corrects extracted pages with a model.
 apiVersion: apps/v1
@@ -41,7 +46,7 @@ spec:
       terminationGracePeriodSeconds: 660
       containers:
         - name: worker
-          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.postprocess_batch_task --loglevel=INFO --concurrency=2 --prefetch-multiplier=1"]
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.postprocess_batch_task --loglevel=INFO --concurrency=1 --prefetch-multiplier=1"]
           resources:
             requests: {cpu: 100m, memory: 300Mi}
             limits: {memory: 1Gi}

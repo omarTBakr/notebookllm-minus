@@ -34,6 +34,7 @@ import time
 import uuid
 from pathlib import Path
 
+from gevent.lock import BoundedSemaphore
 from locust import HttpUser, between, events, tag, task
 from locust.exception import StopUser
 from notebook_client import parse_events
@@ -73,10 +74,29 @@ class NotebookUser(HttpUser):
 
     wait_time = between(1, 5)
 
+    #: The user id and cookies every user takes over, with LOAD_ONE_LOGIN set.
+    #: Checking a password is slow on purpose, so a few hundred sign-ins in the
+    #: first seconds would be most of what a short run measures.
+    shared: tuple[str, dict] | None = None
+    one_at_a_time = BoundedSemaphore()
+
     def on_start(self) -> None:
+        if os.environ.get("LOAD_ONE_LOGIN"):
+            with NotebookUser.one_at_a_time:
+                self._sign_in()
+        else:
+            self._sign_in()
+        self.chat_id = os.environ.get("LOAD_CHAT_ID") or self._own_notebook()
+
+    def _sign_in(self) -> None:
         email, password = os.environ.get("EVAL_EMAIL"), os.environ.get("EVAL_PASSWORD")
         if not email or not password:
             raise StopUser("Set EVAL_EMAIL and EVAL_PASSWORD in evals/.env")
+
+        if NotebookUser.shared:
+            self.user_id, cookies = NotebookUser.shared
+            self.client.cookies.update(cookies)
+            return
 
         with self.client.post(
             "/auth/login", json={"email": email, "password": password}, name="POST /auth/login", catch_response=True
@@ -85,8 +105,8 @@ class NotebookUser(HttpUser):
                 response.failure(f"login refused: HTTP {response.status_code}")
                 raise StopUser("could not sign in")
             self.user_id = response.json()["user"]["user_id"]
-
-        self.chat_id = os.environ.get("LOAD_CHAT_ID") or self._own_notebook()
+            if os.environ.get("LOAD_ONE_LOGIN"):
+                NotebookUser.shared = (self.user_id, self.client.cookies.get_dict())
 
     def _own_notebook(self) -> str:
         """A notebook of this user's own, holding the sample document."""

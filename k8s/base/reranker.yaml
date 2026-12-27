@@ -54,7 +54,7 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
           resources:
-            requests: {cpu: "1", memory: 1Gi}
+            requests: {cpu: "1", memory: 512Mi}
             limits: {memory: 2Gi}
           volumeMounts: [{name: models, mountPath: /models}]
       volumes:

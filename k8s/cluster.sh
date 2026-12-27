@@ -79,8 +79,12 @@ wait_ready() {
 
 up() {
     if ! exists; then
+        # 1 GB is kept back for Kubernetes itself. Without it the app's pods can
+        # take the last of the memory, and then kubectl gets no answer either.
         "$K3D" cluster create "$CLUSTER" --image "$K3S_IMAGE" --servers 1 --servers-memory "$MEMORY" \
             --port "$PORT:80@loadbalancer" --volume notebookllm-k8s-models:/models \
+            --k3s-arg "--kubelet-arg=kube-reserved=memory=1Gi@server:0" \
+            --k3s-arg "--kubelet-arg=eviction-hard=memory.available<200Mi@server:0" \
             --kubeconfig-update-default=false --wait
     fi
     "$K3D" kubeconfig get "$CLUSTER" > "$KUBECONFIG" && chmod 600 "$KUBECONFIG"

@@ -15,7 +15,9 @@ metadata:
 spec:
   scaleTargetRef: {name: worker-process}
   minReplicaCount: 1
-  maxReplicaCount: 4
+  # Three fit in the 8 GB cluster.sh gives the cluster, at about 1 GB each. With
+  # four the machine ran short and Kubernetes stopped one to make room.
+  maxReplicaCount: 3
   pollingInterval: 5
   advanced:
     horizontalPodAutoscalerConfig:
@@ -29,6 +31,6 @@ spec:
         protocol: http
         queueName: notebookllm.process_data_task
         mode: QueueLength
-        # One copy per this many jobs: it runs two at a time.
-        value: "2"
+        # One copy per this many jobs: it runs one at a time.
+        value: "1"
       authenticationRef: {name: rabbitmq}
