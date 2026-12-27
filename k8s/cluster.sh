@@ -35,7 +35,7 @@ export KUBECONFIG="$TOOLS/kubeconfig"
 fetch() { # url sha256 file
     [[ -f "$3" ]] && return
     mkdir -p "$TOOLS"
-    echo "Downloading $(basename "$3") ..."
+    echo "Downloading $(basename "$3") ..." >&2
     curl -fsSL -o "$3.part" "$1"
     echo "$2  $3.part" | sha256sum -c --quiet - || { echo "checksum mismatch: $1" >&2; exit 1; }
     chmod +x "$3.part" && mv "$3.part" "$3"
