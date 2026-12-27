@@ -146,6 +146,7 @@ What each release added, newest first. The full notes (fixes, upgrade steps, kno
 
 | Release | Date | Highlights |
 | --- | --- | --- |
+| [V12.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V12.0) | 2026-12-27 | Many searches or sign-ins at once no longer freeze the app; runs as several copies on a local Kubernetes cluster that scales by itself; load-tested with up to 600 simulated users; Claude Haiku 5.5 measured beside Gemma 4. |
 | [V11.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V11.0) | 2026-12-26 | Hybrid search (by meaning and by words, in English and Arabic); a vision model sees the PDF pages it answers from; measured on 985 questions of two public benchmarks; a PDF full of pictures no longer stops half-way. |
 | [V10.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V10.0) | 2026-12-07 | Studio infographic (a tall poster in the deck's themes, `.png` and `.svg` downloads); each document's digest made once at ingest, so every Studio tile reads key points instead of every chunk; the app's logo blinks wherever something is still working. |
 | [V9.0](https://github.com/omarTBakr/notebookllm-minus/releases/tag/notebookllm-minus-V9.0) | 2026-12-06 | Pick the slide deck's language (English or Arabic, whatever the sources are in); the deck's critic judges against a 14-rule blueprint, with code measuring the rules it can. |
