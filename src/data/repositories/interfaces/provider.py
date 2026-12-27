@@ -32,6 +32,10 @@ class DbProvider(ABC):
         """Open all connections. Called once, from the app's lifespan."""
 
     @abstractmethod
+    async def ping(self) -> None:
+        """One round trip to the database; DbConnectionError when it fails."""
+
+    @abstractmethod
     async def disconnect(self) -> None:
         """Close all connections. Safe to call when never connected."""
 

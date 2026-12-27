@@ -37,10 +37,12 @@ ui -> ui : forget legacy id; go to next (local paths only)
 == Sign in ==
 ui -> route : POST /auth/login {email, password}
 route -> auth : login(email, password)
-auth -> auth : email locked out? → 429
+auth -> auth : email locked out? (counted in Redis) → 429
 auth -> users : get_user_by_email
+auth -> auth : wait for one of 2 password threads;\nlocked out by now? → 429
+auth -> auth : argon2 verify on that thread (dummy hash for unknown)
 alt unknown email or wrong password
-  auth -> auth : argon2 verify (dummy hash for unknown)\nrecord failure
+  auth -> auth : record failure, then free the thread
   auth --> route : 401 "Incorrect email or password"
 else
   auth -> auth : clear failures; rehash if parameters changed

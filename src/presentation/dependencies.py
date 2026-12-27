@@ -31,6 +31,12 @@ from application.tasks import generate_artifact_task
 from application.tasks.jobs.ingest.fetch import fetch_url_task
 from application.tasks.tracking.status import mark_queued
 
+
+async def ping_database(request: Request) -> None:
+    """One round trip to the database, for the readiness check."""
+    await request.app.db.ping()
+
+
 # --- retrieval, memory and answering ------------------------------------------
 
 

@@ -97,6 +97,11 @@ claimed to use since `0003`, deferred three times because the databases held dup
 choosing which copy to keep is not a migration's decision. It deduplicates nothing: it checks,
 and stops with a message naming the offending rows if any remain.
 
+**The provider keeps one vector repository per process.** It remembers which tables are ready for
+keyword search. Made anew for each request, it checked every time, and about 20 searches in the same
+instant could use up the connection pool waiting for each other
+([measured](20_kubernetes.md#what-the-load-exposed)).
+
 **pgvector collections are not Alembic's.** One table per notebook, `vec_<collection>`,
 created at runtime — the vector width is not known until an embedding model is chosen, and a
 shared table would mean one fixed width for everyone. Alembic creates the extension; the

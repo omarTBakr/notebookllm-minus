@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: reranker
+spec:
+  selector: {app: reranker}
+  ports: [{port: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reranker
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: reranker}}
+  template:
+    metadata: {labels: {app: reranker}}
+    spec:
+      containers:
+        - name: reranker
+          image: ghcr.io/ggml-org/llama.cpp:server-b11749
+          args:
+            - -hf
+            - gpustack/bge-reranker-v2-m3-GGUF:Q8_0
+            - --reranking
+            - --embedding
+            - --pooling
+            - rank
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            - -c
+            - "8192"
+            - -np
+            - "4"
+            - -b
+            - "2048"
+            - -ub
+            - "2048"
+            - -t
+            - "8"
+            - -tb
+            - "8"
+          env: [{name: LLAMA_CACHE, value: /models}]
+          ports: [{containerPort: 8080}]
+          # The first start downloads the model (about 640 MB).
+          startupProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 10
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: "1", memory: 512Mi}
+            limits: {memory: 2Gi}
+          volumeMounts: [{name: models, mountPath: /models}]
+      volumes:
+        - name: models
+          emptyDir: {}

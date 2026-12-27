@@ -11,7 +11,9 @@ else looks exactly like one that does not exist.
 - **Sign-in** (`src/application/services/account/AuthService.py`). The browser holds a random
   256-bit token in an HttpOnly cookie; only its sha256 is stored, so a copy of the
   `auth_sessions` table cannot be replayed as cookies. Passwords are hashed with argon2id and
-  rehashed on login when the recommended parameters change. A login for an unknown email still
+  rehashed on login when the recommended parameters change. Hashing runs on two threads of its own
+  (`Passwords.py`), so many sign-ins at once do not hold up other requests, and the lock below is
+  checked again when a login's turn comes. A login for an unknown email still
   runs a full verify, so response time does not reveal which emails have accounts, and the error
   never says which of email or password was wrong. Repeated failures lock that email for a while.
 - **Sessions slide.** A session lasts `AUTH_SESSION_DAYS` since the last request. Expired
@@ -68,6 +70,6 @@ else looks exactly like one that does not exist.
 
 ## Known limits
 
-- The login lockout counter lives in the API process, which is right while the API is one
-  uvicorn process and wrong the day it is several.
+- The login lockout is counted in Redis, across every copy of the API. While Redis is down each
+  copy counts alone, so the limit is weaker until it is back.
 - No email verification or password reset by email.

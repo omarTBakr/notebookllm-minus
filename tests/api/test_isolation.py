@@ -18,6 +18,7 @@ PUBLIC = {
     ("POST", "/auth/login"),
     ("POST", "/auth/logout"),
     ("GET", "/base/health"),
+    ("GET", "/base/ready"),
     ("GET", "/"),
     ("GET", "/login"),
 }

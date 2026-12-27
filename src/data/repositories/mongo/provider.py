@@ -78,6 +78,14 @@ class MongoProvider(DbProvider):
 
         await self._vector_repo.connect()
 
+    async def ping(self) -> None:
+        if self.client is None:
+            raise DbConnectionError("MongoDB is not connected")
+        try:
+            await self.client.admin.command("ping")
+        except Exception as exc:
+            raise DbConnectionError(f"MongoDB did not answer: {exc}") from exc
+
     async def disconnect(self) -> None:
         await self._vector_repo.disconnect()
         if self.client:

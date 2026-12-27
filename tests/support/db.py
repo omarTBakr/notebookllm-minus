@@ -733,6 +733,9 @@ class FakeDb:
     async def connect(self):
         self.connected = True
 
+    async def ping(self):
+        return None
+
     async def disconnect(self):
         self.connected = False
 

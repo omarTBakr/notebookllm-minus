@@ -34,6 +34,9 @@ POSTGRES_PORT=5432
 POSTGRES_USER="postgres"
 POSTGRES_PASSWORD="REPLACE_ME"
 POSTGRES_DB="notebookllm-minus"
+# Connections per process: kept open, and extra under load.
+POSTGRES_POOL_SIZE=5
+POSTGRES_MAX_OVERFLOW=15
 
 # Mongo. Only read when DOCUMENT_DB_BACKEND=mongo; must match env/.env.mongo.
 MONGO_HOST="mongo"

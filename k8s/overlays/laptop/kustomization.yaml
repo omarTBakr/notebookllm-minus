@@ -1,0 +1,25 @@
+# One laptop: Ollama on the host, because containers here cannot use the
+# graphics card, and the reranker's model on a disk that outlives the cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../base]
+images:
+  - {name: notebookllm-minus, newTag: k8s}
+configMapGenerator:
+  - name: app-config
+    namespace: notebookllm
+    behavior: merge
+    envs: [laptop.env]
+patches:
+  - target: {kind: Deployment, name: reranker}
+    patch: |
+      - op: replace
+        path: /spec/template/spec/volumes/0
+        value: {name: models, hostPath: {path: /models, type: DirectoryOrCreate}}
+  # Guardrails are off in app.env, and these two would hold 750 MB doing nothing.
+  # Set both back to 1 before switching guardrails on.
+  - target: {kind: Deployment, name: worker-guardrail-.*}
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 0

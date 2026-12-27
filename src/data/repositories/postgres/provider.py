@@ -68,6 +68,7 @@ class PostgresProvider(DbProvider):
         self.logger = get_logger(type(self).__module__)
         self.engine: Optional[AsyncEngine] = None
         self.session_factory: Optional[async_sessionmaker[AsyncSession]] = None
+        self._vector_repo: Optional[PostgresVectorRepository] = None
 
     async def connect(self) -> None:
         if self.engine is not None:
@@ -75,8 +76,8 @@ class PostgresProvider(DbProvider):
 
         engine = create_async_engine(
             self.settings.postgres_async_url,
-            pool_size=5,
-            max_overflow=15,
+            pool_size=self.settings.POSTGRES_POOL_SIZE,
+            max_overflow=self.settings.POSTGRES_MAX_OVERFLOW,
             # Connections that died while idle (a container restart, a network
             # blip) are otherwise handed out and fail on the caller's query.
             pool_pre_ping=True,
@@ -93,13 +94,31 @@ class PostgresProvider(DbProvider):
 
         self.engine = engine
         self.session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        # One for the whole process: it remembers which tables are ready for
+        # keyword search, and its lock keeps searches from waiting for each
+        # other with all the pool's connections in hand.
+        self._vector_repo = PostgresVectorRepository(
+            session_factory=self.session_factory,
+            distance_method=self.settings.VECTOR_DB_DISTANCE_METHOD,
+            index_type=self.settings.VECTOR_DB_INDEX_TYPE,
+        )
         self.logger.info("Connected to PostgreSQL (database=%s)", self.settings.POSTGRES_DB)
+
+    async def ping(self) -> None:
+        if self.engine is None:
+            raise DbConnectionError("PostgreSQL is not connected")
+        try:
+            async with self.engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+        except (SQLAlchemyError, OSError) as exc:
+            raise DbConnectionError(f"PostgreSQL did not answer: {exc}") from exc
 
     async def disconnect(self) -> None:
         if self.engine is not None:
             await self.engine.dispose()
             self.engine = None
             self.session_factory = None
+            self._vector_repo = None
             self.logger.info("Closed PostgreSQL connection pool")
 
     async def setup_indexes(self) -> None:
@@ -191,8 +210,6 @@ class PostgresProvider(DbProvider):
         return PostgresTaskRepository(self._sessions())
 
     def vectors(self) -> VectorRepository:
-        return PostgresVectorRepository(
-            session_factory=self._sessions(),
-            distance_method=self.settings.VECTOR_DB_DISTANCE_METHOD,
-            index_type=self.settings.VECTOR_DB_INDEX_TYPE,
-        )
+        if self._vector_repo is None:
+            raise DbConnectionError("Not connected")
+        return self._vector_repo

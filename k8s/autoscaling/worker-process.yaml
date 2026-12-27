@@ -1,0 +1,36 @@
+# Document readers by queue length. CPU would be the wrong signal: a busy
+# worker looks the same with nothing waiting and with fifty documents waiting.
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: rabbitmq
+spec:
+  secretTargetRef:
+    - {parameter: host, name: app-secrets, key: RABBITMQ_MANAGEMENT_URL}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: worker-process
+spec:
+  scaleTargetRef: {name: worker-process}
+  minReplicaCount: 1
+  # Three fit in the 8 GB cluster.sh gives the cluster, at about 1 GB each. With
+  # four the machine ran short and Kubernetes stopped one to make room.
+  maxReplicaCount: 3
+  pollingInterval: 5
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown: {stabilizationWindowSeconds: 120}
+  triggers:
+    - type: rabbitmq
+      metadata:
+        # Over HTTP the count includes the jobs being worked on, so a copy is
+        # not removed because the last waiting job has just been picked up.
+        protocol: http
+        queueName: notebookllm.process_data_task
+        mode: QueueLength
+        # One copy per this many jobs: it runs one at a time.
+        value: "1"
+      authenticationRef: {name: rabbitmq}

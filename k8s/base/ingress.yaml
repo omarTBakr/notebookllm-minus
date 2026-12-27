@@ -1,0 +1,13 @@
+# The one way in, in place of nginx. Traefik, which comes with k3s, streams
+# responses as they are written, so answers appear word by word.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: api, port: {number: 80}}}
