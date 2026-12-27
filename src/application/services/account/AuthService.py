@@ -5,8 +5,9 @@ password, and every request is tied to one user by a session cookie:
 
 * the cookie carries a random 256-bit token; only its sha256 is stored, so a
   copy of the auth_sessions table cannot be replayed as cookies;
-* passwords are hashed with argon2id (argon2-cffi), and rehashed on login when
-  the library's recommended parameters change;
+* passwords are hashed with argon2id (argon2-cffi) off the event loop
+  (Passwords), and rehashed on login when the library's recommended parameters
+  change;
 * a login for an unknown email still runs a full argon2 verify, so response
   time does not reveal which emails have accounts, and the error never says
   which of email or password was wrong;
@@ -26,9 +27,6 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-
 from data.models import AuthSession, User
 from shared.exceptions import (
     AuthenticationError,
@@ -40,14 +38,11 @@ from shared.exceptions import (
 
 from ..core import BaseService
 from .LoginLimiter import FAILED_LOGINS
+from .Passwords import PASSWORDS
 
 # Pragmatic, not RFC 5322: one @, a dot in the domain, no spaces. The address
 # is never mailed, it is a login name, so this only has to catch typos.
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-_HASHER = PasswordHasher()
-# Verified against when the email is unknown, so that path costs the same.
-_DUMMY_HASH = _HASHER.hash("not-a-real-password-" + secrets.token_hex(8))
 
 # Refresh the stored expiry at most this often: a touch per request would be a
 # write per request.
@@ -88,7 +83,7 @@ class AuthService(BaseService):
     ) -> SignedIn:
         email = self._valid_email(email)
         self._valid_password(password)
-        password_hash = _HASHER.hash(password)
+        password_hash = await PASSWORDS.hash(password)
         label = (display_name or "").strip()[:200]
 
         if await self.users.get_user_by_email(email) is not None:
@@ -119,25 +114,30 @@ class AuthService(BaseService):
         email = normalise_email(email)
         window_s = self.settings.AUTH_LOGIN_LOCKOUT_MINUTES * 60
 
-        if await FAILED_LOGINS.locked(email, self.settings.AUTH_LOGIN_MAX_FAILURES, window_s):
-            raise LoginThrottledError("Too many failed sign-in attempts. Try again later.")
-
+        await self._refuse_if_locked(email, window_s)
         user = await self.users.get_user_by_email(email) if email else None
 
-        if user is None or not user.password_hash:
-            self._verify(_DUMMY_HASH, password)
-            await FAILED_LOGINS.record(email, window_s)
-            raise AuthenticationError("Incorrect email or password")
+        known = user is not None and bool(user.password_hash)
 
-        if not self._verify(user.password_hash, password):
-            await FAILED_LOGINS.record(email, window_s)
+        async with PASSWORDS.turn:
+            # Asked again now that it is this login's turn, and a failure is
+            # counted before the turn ends. A burst of guesses would otherwise
+            # all pass the first check while they wait.
+            await self._refuse_if_locked(email, window_s)
+            correct = await PASSWORDS.verify_in_turn(user.password_hash if known else PASSWORDS.dummy_hash, password)
+            if not (known and correct):
+                await FAILED_LOGINS.record(email, window_s)
+
+        if not known:
+            raise AuthenticationError("Incorrect email or password")
+        if not correct:
             self.logger.info("Failed sign-in for account %r", user.user_id)
             raise AuthenticationError("Incorrect email or password")
 
         await FAILED_LOGINS.clear(email)
 
-        if _HASHER.check_needs_rehash(user.password_hash):
-            await self.users.set_password_hash(user.user_id, _HASHER.hash(password))
+        if PASSWORDS.needs_rehash(user.password_hash):
+            await self.users.set_password_hash(user.user_id, await PASSWORDS.hash(password))
 
         return await self._start_session(user)
 
@@ -179,14 +179,18 @@ class AuthService(BaseService):
         return await self.sessions.delete_for_user(user_id, hash_token(keep_token) if keep_token else None)
 
     async def change_password(self, user: User, current: str, new: str, keep_token: str | None) -> None:
-        if not user.password_hash or not self._verify(user.password_hash, current):
+        if not user.password_hash or not await PASSWORDS.verify(user.password_hash, current):
             raise AuthenticationError("The current password is incorrect")
         self._valid_password(new)
-        await self.users.set_password_hash(user.user_id, _HASHER.hash(new))
+        await self.users.set_password_hash(user.user_id, await PASSWORDS.hash(new))
         ended = await self.logout_everywhere(user.user_id, keep_token=keep_token)
         self.logger.info("Changed password for %r; ended %d other session(s)", user.user_id, ended)
 
     # --- helpers --------------------------------------------------------------------
+
+    async def _refuse_if_locked(self, email: str, window_s: float) -> None:
+        if await FAILED_LOGINS.locked(email, self.settings.AUTH_LOGIN_MAX_FAILURES, window_s):
+            raise LoginThrottledError("Too many failed sign-in attempts. Try again later.")
 
     async def _start_session(self, user: User) -> SignedIn:
         token = secrets.token_urlsafe(32)
@@ -224,13 +228,6 @@ class AuthService(BaseService):
             raise InvalidInputError(f"Use a password of at least {minimum} characters")
         if len(password) > 1024:
             raise InvalidInputError("That password is too long")
-
-    @staticmethod
-    def _verify(password_hash: str, password: str) -> bool:
-        try:
-            return _HASHER.verify(password_hash, password or "")
-        except (VerifyMismatchError, VerificationError, InvalidHashError):
-            return False
 
 
 def _aware(value: datetime) -> datetime:

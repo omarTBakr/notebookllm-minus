@@ -1,10 +1,13 @@
 """Accounts: signup, login, sessions, logout, password change, claiming a profile."""
 
+import asyncio
+import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from application.services.account.AuthService import FAILED_LOGINS, hash_token
+from application.services.account.Passwords import Passwords
 from data.models import Chat, Session, User
 from shared.utils import get_settings
 
@@ -100,6 +103,26 @@ async def test_repeated_failures_lock_the_email(anon_client, monkeypatch):
 
     locked = await anon_client.post("/auth/login", json={"email": "ada@example.com", "password": PASSWORD})
     assert locked.status_code == 429
+
+
+@pytest.mark.parametrize("email", ["ada@example.com", "nobody@example.com"])
+async def test_a_burst_of_guesses_gets_no_more_tries_than_the_limit(anon_client, monkeypatch, email):
+    monkeypatch.setenv("AUTH_LOGIN_MAX_FAILURES", "3")
+    get_settings.cache_clear()
+    passwords = Passwords(workers=2)
+    # By module name: the package exports a class called AuthService too.
+    monkeypatch.setattr(sys.modules["application.services.account.AuthService"], "PASSWORDS", passwords)
+    await signup(anon_client)
+    anon_client.cookies.clear()
+
+    answers = await asyncio.gather(
+        *(anon_client.post("/auth/login", json={"email": email, "password": "nope-nope"}) for _ in range(20))
+    )
+    codes = [answer.status_code for answer in answers]
+
+    # The limit, plus at most the one other check already under way.
+    assert 3 <= codes.count(401) <= 4
+    assert codes.count(401) + codes.count(429) == 20
 
 
 async def test_a_legacy_profile_cannot_be_signed_into(anon_client, fake_db):

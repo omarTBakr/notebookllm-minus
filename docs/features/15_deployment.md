@@ -75,6 +75,11 @@ containers untouched.
 
 `.github/workflows/` also holds `server-diagnostics.yml` and `repair-db-password.yml`, run by hand.
 
+### Kubernetes
+
+The same images also run on a small local Kubernetes cluster, used for learning and load tests, not for
+deployment: [Kubernetes and load](20_kubernetes.md).
+
 ## Settings
 
 Environment files, not application settings: `Docker/env.example/` is the template for
@@ -84,7 +89,8 @@ fails when a key in a template is not a real setting, or a setting is missing fr
 
 ## Diagrams
 
-[operations use cases](../../software_engineering/2_use_case_diagrams/operations.png)
+[operations use cases](../../software_engineering/2_use_case_diagrams/operations.png),
+[on Kubernetes](../../software_engineering/4_class_diagrams/kubernetes_deployment.png)
 
 ## Known limits
 

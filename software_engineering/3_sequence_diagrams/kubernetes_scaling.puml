@@ -1,0 +1,41 @@
+@startuml
+!include ../_style.iuml
+title Kubernetes — a burst of uploads, and a reader that crashes
+autonumber "<b>0"
+
+actor "20 people" as user
+participant "api" as api
+database "Postgres" as db
+queue "RabbitMQ" as mq
+participant "worker-process\ncopy 1" as one
+participant "KEDA" as keda
+participant "worker-process\ncopies 2 and 3" as more
+participant "Kubernetes" as kube
+
+user -> api : upload 20 PDFs
+api -> db : store the files
+api -> mq : 20 jobs
+api --> user : accepted
+mq -> one : 1 job (it claims one at a time)
+
+== Scale up ==
+loop every 5 s
+  keda -> mq : jobs waiting or being worked on?
+end
+mq --> keda : 20
+keda -> kube : 3 copies (the most allowed)
+kube -> more : start
+mq -> more : 1 job each
+more -> db : read the file, store its passages
+
+== A copy crashes ==
+one -[#C0392B]x mq : connection lost, job not confirmed
+mq -> more : the same job again
+kube -> one : start a replacement
+
+== Scale down ==
+keda -> mq : jobs?
+mq --> keda : 0
+keda -> kube : back to 1 copy, after 2 quiet minutes
+kube -> more : stop
+@enduml

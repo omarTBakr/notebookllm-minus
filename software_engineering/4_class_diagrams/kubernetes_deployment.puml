@@ -1,0 +1,47 @@
+@startuml
+!include ../_style.iuml
+title The app on a one-laptop Kubernetes cluster
+left to right direction
+
+actor "Browser" as user
+
+node "Laptop" {
+  node "k3d cluster (8 GB)" {
+    component "Traefik ingress\n:8090" as ingress
+    package "API" {
+      component "api\n2 copies, 2–4 when scaling" as api
+      component "HorizontalPodAutoscaler\nby CPU" as hpa
+    }
+    package "Celery workers, one Deployment per queue" {
+      component "worker-process\n1 copy, 1–3 when scaling" as process
+      component "worker-index, -postprocess,\n-studio, -memory, -maintenance\n1 copy each" as workers
+      component "beat\nexactly 1" as beat
+      component "KEDA\nby queue length" as keda
+    }
+    component "reranker\nllama.cpp" as reranker
+    database "Postgres + pgvector\n1 copy, disk" as db
+    queue "RabbitMQ\n1 copy, disk" as mq
+    database "Redis\n1 copy, disk" as redis
+  }
+  component "Ollama on the host\ngemma4:e4b, bge-m3" as ollama
+  node "GPU, 8 GB" as gpu
+}
+
+user --> ingress
+ingress --> api : only to copies\nthat are ready
+hpa ..> api : adds / removes
+keda ..> process : adds / removes
+keda ..> mq : how many jobs?
+api --> db
+api --> mq : queue a job
+api --> redis : failed sign-ins
+api --> reranker
+api --> ollama
+mq --> process
+mq --> workers
+beat --> mq
+process --> db
+workers --> db
+workers --> ollama
+ollama --> gpu
+@enduml

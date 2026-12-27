@@ -51,7 +51,7 @@ XRepo <|.. PgX
 MongoProvider --> MongoX
 MongoProvider --> QdrantVectorRepository
 PostgresProvider --> PgX
-PostgresProvider --> PostgresVectorRepository
+PostgresProvider --> "1" PostgresVectorRepository : one per process: shares\nits lock and memory
 
 package "models (Pydantic)" {
   class User

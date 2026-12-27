@@ -136,6 +136,7 @@ behind `--profile langfuse`. More in [deployment](docs/features/15_deployment.md
 | Evaluation and load | Public benchmarks and Ragas score the running system's search and answers; Locust loads it with concurrent users | [17](docs/features/17_evaluation_and_load_testing.md) |
 | Web-search grounding | Web search as a tool: on Auto the model searches when a question needs it (Off / Auto / Always), shows "Searching the web…" while it does, and cites the pages (self-hosted SearXNG or Tavily) as links | [18](docs/features/18_web_search_grounding.md) |
 | Voice conversation | Talk to a notebook in Arabic or English and hear the answer while it is written; barge-in, a model and voice picker, all local (Whisper with an Arabic-dialect model, tiny-voca, Piper, Kokoro) | [19](docs/features/19_voice_conversation.md) |
+| Kubernetes | Several copies on a local cluster, scaling by CPU and queue length, updates without downtime; load-tested with up to 600 simulated users | [20](docs/features/20_kubernetes.md) |
 
 **Not yet:** private Google Sheets, and the video tile in Studio. Each has a placeholder in [docs/roadmap](docs/roadmap/README.md).
 
@@ -239,6 +240,19 @@ be loaded apart. On the local compose stack, 2026-12-26:
 | Full streamed answers from a short document, 2 users, 75 s | 20 | 0 | 4.4 s | 6.3 s |
 
 A small sample on one machine: a number to compare the next run against, not a limit.
+
+**Heavier load, on a local [Kubernetes](docs/features/20_kubernetes.md) cluster**, one laptop, 2026-12-27.
+Guardrails, picture search and ingest summaries were off:
+
+| Test | One copy | Scaled out |
+| --- | --- | --- |
+| 600 people browsing | 212 requests/s, typical wait 1 s | **about 420 requests/s, 0.01 s** (4 copies) |
+| 300 people browsing and searching | typical search 2.1–2.4 s | **0.33–0.38 s** (2 to 3 copies, automatic) |
+| 20 PDFs uploaded at once, all searchable | 182–190 s | **100–111 s** (1 to 3 readers, automatic) |
+| 8 people asking Gemma 4 | 24–26 s an answer | 24–29 s: no gain, one GPU writes every answer |
+
+Updating the app with 200 people on it failed no request. The same tests found two freezes in the app,
+now fixed; [the full results](docs/features/20_kubernetes.md#results-2026-12-27) include those.
 
 ## Development
 

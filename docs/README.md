@@ -35,6 +35,7 @@ Where the detail lives:
 | 17 | Evaluation (public benchmarks, Ragas) and load testing (Locust) | [17_evaluation_and_load_testing](features/17_evaluation_and_load_testing.md) | [evaluation and load](../software_engineering/3_sequence_diagrams/evaluation_and_load.png) |
 | 18 | Web-search grounding (SearXNG or Tavily) | [18_web_search_grounding](features/18_web_search_grounding.md) | [agentic answer path](../software_engineering/3_sequence_diagrams/chat_agentic_rag.png) |
 | 19 | Voice conversation in the chat: local speech to text and voices (Arabic, English), barge-in | [19_voice_conversation](features/19_voice_conversation.md) | [a spoken turn](../software_engineering/3_sequence_diagrams/voice_turn.png), [speech streaming](../software_engineering/3_sequence_diagrams/speech_streaming.png), [speech service](../software_engineering/4_class_diagrams/speech_service.png) |
+| 20 | Kubernetes: several copies, automatic scaling, and load test results | [20_kubernetes](features/20_kubernetes.md) | [the cluster](../software_engineering/4_class_diagrams/kubernetes_deployment.png), [scaling](../software_engineering/3_sequence_diagrams/kubernetes_scaling.png) |
 
 Every feature page has the same sections: **What it does**, **How it works**, **Settings**,
 **API**, **Data**, **Tests**, **Diagrams**, **Known limits**. A section is left out when it would

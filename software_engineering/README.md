@@ -63,6 +63,7 @@ different jar. `_style.iuml` holds the shared look.
 | Voice mode: a spoken turn, sentences spoken while the answer streams, barge-in, writing mode | [voice_turn](3_sequence_diagrams/voice_turn.png) |
 | A question with pictures: both indexes, linked partners, with or without vision | [image_query_answer](3_sequence_diagrams/image_query_answer.png) |
 | Evaluation and load: public datasets and Ragas score the deployed system, Locust loads it | [evaluation_and_load](3_sequence_diagrams/evaluation_and_load.png) |
+| Kubernetes: a burst of uploads, scaling by queue length, a crashed reader | [kubernetes_scaling](3_sequence_diagrams/kubernetes_scaling.png) |
 | Visualization: Grafana, Flower and RabbitMQ behind the app's session, Langfuse on the open notebook | [visualization](3_sequence_diagrams/visualization.png) |
 
 ## 4. Class diagrams — `4_class_diagrams/`
@@ -76,4 +77,5 @@ different jar. `_style.iuml` holds the shared look.
 | Data tier: providers, repositories, models | [data_repositories](4_class_diagrams/data_repositories.png) |
 | Guardrails (LangChain middleware) and Celery jobs | [guardrails_and_tasks](4_class_diagrams/guardrails_and_tasks.png) |
 | Accounts: models, repositories, services, login layer | [accounts](4_class_diagrams/accounts.png) |
+| Deployment on Kubernetes: the cluster, its copies and what scales them | [kubernetes_deployment](4_class_diagrams/kubernetes_deployment.png) |
 | Pictures: embedders, index, captions, regions, links, vision gate | [multimodal](4_class_diagrams/multimodal.png) |

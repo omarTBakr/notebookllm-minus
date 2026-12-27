@@ -68,6 +68,7 @@ class PostgresProvider(DbProvider):
         self.logger = get_logger(type(self).__module__)
         self.engine: Optional[AsyncEngine] = None
         self.session_factory: Optional[async_sessionmaker[AsyncSession]] = None
+        self._vector_repo: Optional[PostgresVectorRepository] = None
 
     async def connect(self) -> None:
         if self.engine is not None:
@@ -93,6 +94,14 @@ class PostgresProvider(DbProvider):
 
         self.engine = engine
         self.session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        # One for the whole process: it remembers which tables are ready for
+        # keyword search, and its lock keeps searches from waiting for each
+        # other with all the pool's connections in hand.
+        self._vector_repo = PostgresVectorRepository(
+            session_factory=self.session_factory,
+            distance_method=self.settings.VECTOR_DB_DISTANCE_METHOD,
+            index_type=self.settings.VECTOR_DB_INDEX_TYPE,
+        )
         self.logger.info("Connected to PostgreSQL (database=%s)", self.settings.POSTGRES_DB)
 
     async def ping(self) -> None:
@@ -109,6 +118,7 @@ class PostgresProvider(DbProvider):
             await self.engine.dispose()
             self.engine = None
             self.session_factory = None
+            self._vector_repo = None
             self.logger.info("Closed PostgreSQL connection pool")
 
     async def setup_indexes(self) -> None:
@@ -200,8 +210,6 @@ class PostgresProvider(DbProvider):
         return PostgresTaskRepository(self._sessions())
 
     def vectors(self) -> VectorRepository:
-        return PostgresVectorRepository(
-            session_factory=self._sessions(),
-            distance_method=self.settings.VECTOR_DB_DISTANCE_METHOD,
-            index_type=self.settings.VECTOR_DB_INDEX_TYPE,
-        )
+        if self._vector_repo is None:
+            raise DbConnectionError("Not connected")
+        return self._vector_repo

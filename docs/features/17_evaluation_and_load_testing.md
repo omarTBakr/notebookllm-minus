@@ -227,6 +227,8 @@ On the local compose stack, one short document, guardrails off, reranker on the 
 These answers come from a short text file, with no page pictures. On long PDFs an answer takes about
 13 s (above).
 
+Up to 600 users, on Kubernetes with 1 to 4 copies of the app: [Kubernetes and load](20_kubernetes.md#results-2026-12-27).
+
 ## First measurements
 
 Measured on 2026-11-12 against the local compose stack, as a first baseline. Small sample; read

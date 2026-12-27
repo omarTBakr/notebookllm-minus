@@ -44,6 +44,10 @@ spec:
       containers:
         - name: api
           image: notebookllm-minus
+          # The image's command, keeping idle connections longer than Traefik does
+          # (90 s). At uvicorn's own 5 s, Traefik can send a request down a
+          # connection that is just being closed, and answer 502.
+          args: [uvicorn, "main:app", --host, 0.0.0.0, --port, "8000", --proxy-headers, --forwarded-allow-ips, "*", --timeout-keep-alive, "120"]
           ports: [{containerPort: 8000}]
           envFrom:
             - configMapRef: {name: app-config}
