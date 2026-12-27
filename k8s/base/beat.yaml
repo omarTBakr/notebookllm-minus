@@ -1,0 +1,42 @@
+# The scheduler. Exactly one: two would queue every scheduled job twice. So an
+# update stops the old one before starting the new one, and nothing scales it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beat
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: beat}}
+  template:
+    metadata: {labels: {app: beat}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001}
+      # Wait for the services it needs, instead of crashing until they are up.
+      initContainers:
+        - name: wait
+          image: notebookllm-minus
+          command:
+            - python
+            - -c
+            - |
+              import socket, time
+              for address in (("postgres", 5432), ("rabbitmq", 5672), ("redis", 6379)):
+                  while True:
+                      try:
+                          socket.create_connection(address, 2).close()
+                          break
+                      except OSError:
+                          print("waiting for", address[0], flush=True)
+                          time.sleep(1)
+      containers:
+        - name: beat
+          image: notebookllm-minus
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app beat --loglevel=INFO --schedule=/tmp/schedule"]
+          envFrom:
+            - configMapRef: {name: app-config}
+            - secretRef: {name: app-secrets}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 20m, memory: 200Mi}
+            limits: {memory: 512Mi}

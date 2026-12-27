@@ -1,0 +1,29 @@
+# The Kubernetes files render, and are valid for the version cluster.sh pins.
+# No cluster is started. tests/configuration/test_kubernetes.py checks that
+# they agree with Compose and the app's settings.
+name: kubernetes check
+
+on:
+  push:
+    paths: ["k8s/**", ".github/workflows/kubernetes-check.yml"]
+  pull_request:
+    paths: ["k8s/**", ".github/workflows/kubernetes-check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n k8s/cluster.sh
+      - name: render and validate
+        run: |
+          set -o pipefail
+          for part in overlays/laptop autoscaling; do
+            k8s/cluster.sh kubectl kustomize "k8s/$part" |
+              docker run --rm -i ghcr.io/yannh/kubeconform:v0.7.0 \
+                -strict -summary -ignore-missing-schemas -kubernetes-version 1.36.0 -
+          done

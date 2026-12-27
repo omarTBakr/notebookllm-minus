@@ -1,0 +1,27 @@
+# Everything the app needs, with no sizes or addresses of one machine in it.
+# Those are in overlays/. Autoscaling is separate, in ../autoscaling.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: notebookllm
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - rabbitmq.yaml
+  - redis.yaml
+  - reranker.yaml
+  - api.yaml
+  - workers.yaml
+  - beat.yaml
+  - ingress.yaml
+configMapGenerator:
+  # A changed file gives a new name, which restarts the pods that read it.
+  - name: app-config
+    envs: [app.env]
+  - name: rabbitmq-config
+    files: [rabbitmq.conf]
+patches:
+  # What every Celery worker shares, written once.
+  - path: worker-common.yaml
+    target:
+      kind: Deployment
+      labelSelector: tier=worker

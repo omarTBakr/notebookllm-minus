@@ -13,9 +13,9 @@ PASSWORD = "correct horse battery"
 
 @pytest.fixture(autouse=True)
 def _forget_failed_logins():
-    FAILED_LOGINS._failures.clear()
+    FAILED_LOGINS.reset()
     yield
-    FAILED_LOGINS._failures.clear()
+    FAILED_LOGINS.reset()
 
 
 def cookie_header(response) -> str:

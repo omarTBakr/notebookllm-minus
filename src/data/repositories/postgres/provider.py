@@ -75,8 +75,8 @@ class PostgresProvider(DbProvider):
 
         engine = create_async_engine(
             self.settings.postgres_async_url,
-            pool_size=5,
-            max_overflow=15,
+            pool_size=self.settings.POSTGRES_POOL_SIZE,
+            max_overflow=self.settings.POSTGRES_MAX_OVERFLOW,
             # Connections that died while idle (a container restart, a network
             # blip) are otherwise handed out and fail on the caller's query.
             pool_pre_ping=True,
@@ -94,6 +94,15 @@ class PostgresProvider(DbProvider):
         self.engine = engine
         self.session_factory = async_sessionmaker(engine, expire_on_commit=False)
         self.logger.info("Connected to PostgreSQL (database=%s)", self.settings.POSTGRES_DB)
+
+    async def ping(self) -> None:
+        if self.engine is None:
+            raise DbConnectionError("PostgreSQL is not connected")
+        try:
+            async with self.engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+        except (SQLAlchemyError, OSError) as exc:
+            raise DbConnectionError(f"PostgreSQL did not answer: {exc}") from exc
 
     async def disconnect(self) -> None:
         if self.engine is not None:

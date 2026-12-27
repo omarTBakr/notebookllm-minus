@@ -68,6 +68,6 @@ else looks exactly like one that does not exist.
 
 ## Known limits
 
-- The login lockout counter lives in the API process, which is right while the API is one
-  uvicorn process and wrong the day it is several.
+- The login lockout is counted in Redis, across every copy of the API. While Redis is down each
+  copy counts alone, so the limit is weaker until it is back.
 - No email verification or password reset by email.

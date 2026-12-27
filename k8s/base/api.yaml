@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: {app: api}
+  ports: [{port: 80, targetPort: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: api}}
+  strategy:
+    # An update starts a new copy and waits until it is ready before stopping
+    # an old one, so there are never fewer copies than asked for.
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      # On a stop signal uvicorn takes no new requests and finishes the open
+      # ones. A streamed answer can take a minute or more.
+      terminationGracePeriodSeconds: 180
+      securityContext: {runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001}
+      # Wait for the services it needs, instead of crashing until they are up.
+      initContainers:
+        - name: wait
+          image: notebookllm-minus
+          command:
+            - python
+            - -c
+            - |
+              import socket, time
+              for address in (("postgres", 5432), ("rabbitmq", 5672), ("redis", 6379)):
+                  while True:
+                      try:
+                          socket.create_connection(address, 2).close()
+                          break
+                      except OSError:
+                          print("waiting for", address[0], flush=True)
+                          time.sleep(1)
+      containers:
+        - name: api
+          image: notebookllm-minus
+          ports: [{containerPort: 8000}]
+          envFrom:
+            - configMapRef: {name: app-config}
+            - secretRef: {name: app-secrets}
+          env:
+            - {name: POSTGRES_POOL_SIZE, value: "5"}
+            - {name: POSTGRES_MAX_OVERFLOW, value: "10"}
+          lifecycle:
+            # Traffic is moved off a stopping pod at the same time as it is
+            # told to stop, not before. This covers the gap.
+            preStop: {exec: {command: ["sleep", "5"]}}
+          # Three questions. Has it started? Is it alive (restart it if not)?
+          # Can it serve now (send it no requests if not)?
+          startupProbe:
+            httpGet: {path: /base/health, port: 8000}
+            periodSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /base/health, port: 8000}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          readinessProbe:
+            httpGet: {path: /base/ready, port: 8000}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 2
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources:
+            # The API is one Python process, so one CPU is the most it can use.
+            # Autoscaling is a percentage of the CPU requested here.
+            requests: {cpu: 500m, memory: 350Mi}
+            limits: {cpu: "1", memory: 1Gi}
+---
+# Never take the last copy away on purpose, when a machine is emptied for example.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api
+spec:
+  minAvailable: 1
+  selector: {matchLabels: {app: api}}

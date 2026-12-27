@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  template:
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001}
+      # Wait for the services it needs, instead of crashing until they are up.
+      initContainers:
+        - name: wait
+          image: notebookllm-minus
+          command:
+            - python
+            - -c
+            - |
+              import socket, time
+              for address in (("postgres", 5432), ("rabbitmq", 5672), ("redis", 6379)):
+                  while True:
+                      try:
+                          socket.create_connection(address, 2).close()
+                          break
+                      except OSError:
+                          print("waiting for", address[0], flush=True)
+                          time.sleep(1)
+      containers:
+        - name: worker
+          image: notebookllm-minus
+          envFrom:
+            - configMapRef: {name: app-config}
+            - secretRef: {name: app-secrets}
+          env:
+            - {name: POSTGRES_POOL_SIZE, value: "2"}
+            - {name: POSTGRES_MAX_OVERFLOW, value: "3"}
+            - {name: PROMETHEUS_MULTIPROC_DIR, value: /tmp/prometheus-multiproc}
+          startupProbe:
+            exec: {command: ["sh", "-c", "celery -A celery_app:celery_app inspect ping -d celery@$HOSTNAME | grep -q pong"]}
+            periodSeconds: 10
+            timeoutSeconds: 30
+            failureThreshold: 18
+          # Each ping starts a Python process, so it is not asked often. A busy
+          # worker still answers: the jobs run in child processes.
+          livenessProbe:
+            exec: {command: ["sh", "-c", "celery -A celery_app:celery_app inspect ping -d celery@$HOSTNAME | grep -q pong"]}
+            periodSeconds: 120
+            timeoutSeconds: 30
+            failureThreshold: 3
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: metrics, mountPath: /tmp/prometheus-multiproc}]
+      volumes:
+        - name: metrics
+          emptyDir: {medium: Memory}

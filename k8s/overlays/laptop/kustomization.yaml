@@ -1,0 +1,18 @@
+# One laptop: Ollama on the host, because containers here cannot use the
+# graphics card, and the reranker's model on a disk that outlives the cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../base]
+images:
+  - {name: notebookllm-minus, newTag: k8s}
+configMapGenerator:
+  - name: app-config
+    namespace: notebookllm
+    behavior: merge
+    envs: [laptop.env]
+patches:
+  - target: {kind: Deployment, name: reranker}
+    patch: |
+      - op: replace
+        path: /spec/template/spec/volumes/0
+        value: {name: models, hostPath: {path: /models, type: DirectoryOrCreate}}

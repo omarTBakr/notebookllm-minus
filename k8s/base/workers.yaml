@@ -1,0 +1,167 @@
+# One Deployment per queue, the same workers as Docker/docker-compose.yml.
+# worker-common.yaml adds the image, settings and checks they share.
+#
+# --prefetch-multiplier=1: by default a worker reserves four jobs per process
+# ahead of time, so a copy added later would find the waiting jobs already taken.
+# `exec` makes Celery the process that receives the stop signal; it then
+# finishes its job before exiting.
+---
+# Reads documents: PDF text, OCR, chunks. CPU work, and the group autoscaling adds copies to.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-process
+  labels: {tier: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-process}}
+  template:
+    metadata: {labels: {app: worker-process, tier: worker}}
+    spec:
+      terminationGracePeriodSeconds: 660
+      containers:
+        - name: worker
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.process_data_task --loglevel=INFO --concurrency=2 --prefetch-multiplier=1"]
+          resources:
+            requests: {cpu: 500m, memory: 450Mi}
+            limits: {memory: 2Gi}
+---
+# Corrects extracted pages with a model.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-postprocess
+  labels: {tier: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-postprocess}}
+  template:
+    metadata: {labels: {app: worker-postprocess, tier: worker}}
+    spec:
+      terminationGracePeriodSeconds: 660
+      containers:
+        - name: worker
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.postprocess_batch_task --loglevel=INFO --concurrency=2 --prefetch-multiplier=1"]
+          resources:
+            requests: {cpu: 100m, memory: 300Mi}
+            limits: {memory: 1Gi}
+---
+# Embeds chunks and stores the vectors. Waits on the embedding model.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-index
+  labels: {tier: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-index}}
+  template:
+    metadata: {labels: {app: worker-index, tier: worker}}
+    spec:
+      terminationGracePeriodSeconds: 660
+      containers:
+        - name: worker
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.index_project_task --loglevel=INFO --concurrency=1 --prefetch-multiplier=1"]
+          resources:
+            requests: {cpu: 100m, memory: 300Mi}
+            limits: {memory: 1Gi}
+---
+# Studio: reports, slides, quizzes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-studio
+  labels: {tier: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-studio}}
+  template:
+    metadata: {labels: {app: worker-studio, tier: worker}}
+    spec:
+      terminationGracePeriodSeconds: 660
+      containers:
+        - name: worker
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.generate_artifact_task --loglevel=INFO --concurrency=1 --prefetch-multiplier=1"]
+          resources:
+            requests: {cpu: 50m, memory: 280Mi}
+            limits: {memory: 1Gi}
+---
+# Facts to remember about the user.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-memory
+  labels: {tier: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-memory}}
+  template:
+    metadata: {labels: {app: worker-memory, tier: worker}}
+    spec:
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: worker
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.extract_memory_task --loglevel=INFO --concurrency=1 --prefetch-multiplier=1"]
+          resources:
+            requests: {cpu: 50m, memory: 280Mi}
+            limits: {memory: 768Mi}
+---
+# Judges questions, in batches: the prefetch is what fills a batch.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-guardrail-input
+  labels: {tier: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-guardrail-input}}
+  template:
+    metadata: {labels: {app: worker-guardrail-input, tier: worker}}
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.guardrail_input_task --loglevel=INFO --concurrency=2 --prefetch-multiplier=16"]
+          resources:
+            requests: {cpu: 50m, memory: 280Mi}
+            limits: {memory: 768Mi}
+---
+# Judges answers, in batches.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-guardrail-output
+  labels: {tier: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-guardrail-output}}
+  template:
+    metadata: {labels: {app: worker-guardrail-output, tier: worker}}
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.guardrail_output_task --loglevel=INFO --concurrency=2 --prefetch-multiplier=16"]
+          resources:
+            requests: {cpu: 50m, memory: 280Mi}
+            limits: {memory: 768Mi}
+---
+# Clears old task records once a day.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-maintenance
+  labels: {tier: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: worker-maintenance}}
+  template:
+    metadata: {labels: {app: worker-maintenance, tier: worker}}
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          command: ["sh", "-c", "exec celery -A celery_app:celery_app worker -Q $CELERY_PROJECT_NAME.maintenance_task --loglevel=INFO --concurrency=1 --prefetch-multiplier=1"]
+          resources:
+            requests: {cpu: 50m, memory: 250Mi}
+            limits: {memory: 768Mi}

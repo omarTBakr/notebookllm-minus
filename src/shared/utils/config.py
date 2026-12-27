@@ -329,6 +329,12 @@ class Settings(BaseSettings):
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "[PASSWORD]"
     POSTGRES_DB: str = "notebookllm-minus"
+    # Connections one process may hold: this many kept open, and this many more
+    # under load. Every API copy and every worker process has its own pool, so
+    # processes x (size + overflow) must stay under the server's
+    # max_connections (100 by default). Lower both when running several copies.
+    POSTGRES_POOL_SIZE: int = Field(default=5, ge=1)
+    POSTGRES_MAX_OVERFLOW: int = Field(default=15, ge=0)
 
     # --- vector database -----------------------------------------------------
     # VECTOR_DB_PATH: str = "assets/qdrant_db"  # embedded mode; relative resolves against src/

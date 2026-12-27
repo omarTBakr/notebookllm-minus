@@ -76,3 +76,6 @@ Makefile.local
 
 # Personal study notes, not part of the project.
 interview_questions.pdf
+
+# Kubernetes command-line tools, downloaded by k8s/cluster.sh.
+k8s/.tools/
